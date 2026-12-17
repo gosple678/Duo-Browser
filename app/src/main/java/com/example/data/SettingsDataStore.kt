@@ -45,8 +45,14 @@ class SettingsDataStore(private val context: Context) {
             clearTabsOnExit = prefs[Keys.CLEAR_TABS_ON_EXIT] ?: false,
             compactOmnibox = prefs[Keys.COMPACT_OMNIBOX] ?: false,
             toolbarStyle = prefs[Keys.TOOLBAR_STYLE]
-                ?.let { runCatching { ToolbarStyle.valueOf(it) }.getOrNull() }
-                ?: ToolbarStyle.QUETTA_BOTTOM,
+                ?.let { saved ->
+                    when (saved) {
+                        "QUETTA_BOTTOM" -> ToolbarStyle.BOTTOM_BAR
+                        "FLOATING_PILL" -> ToolbarStyle.FLOAT_DOWN
+                        else -> runCatching { ToolbarStyle.valueOf(saved) }.getOrNull()
+                    }
+                }
+                ?: ToolbarStyle.FLOAT_DOWN,
             autoHideToolbar = prefs[Keys.AUTO_HIDE_TOOLBAR] ?: true,
             toolbarGesturesEnabled = prefs[Keys.TOOLBAR_GESTURES] ?: true,
             refreshMode = prefs[Keys.REFRESH_MODE]

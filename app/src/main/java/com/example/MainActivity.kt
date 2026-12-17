@@ -79,15 +79,17 @@ import com.example.data.TabEntity
 import com.example.data.ToolbarStyle
 import com.example.ui.AddQuickDialSheet
 import com.example.ui.BookmarksSheet
+import com.example.ui.BrowserBottomDeck
+import com.example.ui.BrowserStatusStrip
+import com.example.ui.BrowserTopFloatDeck
 import com.example.ui.DownloadsSheet
 import com.example.ui.HistorySheet
 import com.example.ui.LockedProfileGate
 import com.example.ui.NewTabHome
 import com.example.ui.PinPadSheet
 import com.example.ui.ProfileEditorSheet
+import com.example.ui.ProfileIcons
 import com.example.ui.ProfilePickerSheet
-import com.example.ui.QuettaBottomDeck
-import com.example.ui.QuettaStatusStrip
 import com.example.ui.ReaderOverlay
 import com.example.ui.SiteInfoSheet
 import com.example.ui.ToolsAndSettingsSheet
@@ -265,7 +267,8 @@ private fun DuoBrowserApp(
     val canGoForward = focusedRuntime?.canGoForward ?: false
 
     val isWebPage = currentUrl.isNotBlank()
-    val shouldShowBottomToolbar = when {
+    val shouldShowToolbar = when {
+        state.findInPageOpen -> true
         !isWebPage || state.inSplitMode -> true
         manualCollapsed -> false
         state.settings.autoHideToolbar && isScrollHidden -> false
@@ -322,6 +325,7 @@ private fun DuoBrowserApp(
                             isBookmarked = state.isBookmarked,
                             compactMode = state.settings.compactOmnibox,
                             gesturesEnabled = state.settings.toolbarGesturesEnabled,
+                            activeProfile = focusedProfile,
                             profileGradient = focusedGradient,
                             findOpen = state.findInPageOpen,
                             findCurrent = focusedRuntime?.findCurrent ?: 0,
@@ -343,7 +347,7 @@ private fun DuoBrowserApp(
                             onCloseFind = { viewModel.toggleFindInPage(false) },
                         )
                     } else {
-                        QuettaStatusStrip(
+                        BrowserStatusStrip(
                             isLoading = isLoading,
                             progress = progress,
                             profileGradient = focusedGradient,
@@ -563,8 +567,11 @@ private fun DuoBrowserApp(
                         }
                     }
 
-                    if (state.settings.toolbarStyle != ToolbarStyle.FLOATING_PILL && shouldShowBottomToolbar) {
-                        QuettaBottomDeck(
+                    val isDockedBottomStyle = state.settings.toolbarStyle == ToolbarStyle.BOTTOM_BAR ||
+                        state.settings.toolbarStyle == ToolbarStyle.TOP_BAR
+
+                    if (isDockedBottomStyle && shouldShowToolbar) {
+                        BrowserBottomDeck(
                             toolbarStyle = state.settings.toolbarStyle,
                             visible = true,
                             currentUrl = currentUrl,
@@ -605,10 +612,41 @@ private fun DuoBrowserApp(
                     }
                 }
 
-                if (state.settings.toolbarStyle == ToolbarStyle.FLOATING_PILL || !shouldShowBottomToolbar) {
-                    QuettaBottomDeck(
+                if (state.settings.toolbarStyle == ToolbarStyle.FLOAT_TOP) {
+                    BrowserTopFloatDeck(
+                        visible = shouldShowToolbar,
+                        currentUrl = currentUrl,
+                        isLoading = isLoading,
+                        progress = progress,
+                        isBookmarked = state.isBookmarked,
+                        compactMode = state.settings.compactOmnibox,
+                        gesturesEnabled = state.settings.toolbarGesturesEnabled,
+                        canGoBack = canGoBack,
+                        tabCount = state.tabs.size,
+                        activeProfile = focusedProfile,
+                        profileGradient = focusedGradient,
+                        tabs = state.tabs,
+                        bookmarks = state.bookmarks,
+                        history = state.history,
+                        profiles = state.profiles,
+                        activeTabId = focusedTab?.id ?: -1L,
+                        onSubmitUrl = viewModel::submitOmnibox,
+                        onOpenSuggestion = viewModel::openSuggestion,
+                        onReloadOrStop = viewModel::reloadOrStop,
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onOpenSiteInfo = { viewModel.openSheet(ActiveSheet.SITE_INFO) },
+                        onBack = viewModel::goBack,
+                        onOpenTabs = { viewModel.openSheet(ActiveSheet.TABS) },
+                        onOpenSettings = { viewModel.openSheet(ActiveSheet.SETTINGS) },
+                        onSwipeTab = viewModel::switchAdjacentTab,
+                        onCollapseToolbar = { viewModel.setManualToolbarCollapsed(true) },
+                        onExpandToolbar = { viewModel.setManualToolbarCollapsed(false) },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                } else if (state.settings.toolbarStyle == ToolbarStyle.FLOAT_DOWN || !shouldShowToolbar) {
+                    BrowserBottomDeck(
                         toolbarStyle = state.settings.toolbarStyle,
-                        visible = shouldShowBottomToolbar,
+                        visible = shouldShowToolbar,
                         currentUrl = currentUrl,
                         isLoading = isLoading,
                         progress = progress,
@@ -717,10 +755,11 @@ private fun DuoBrowserApp(
                     editingProfile = state.editingProfile,
                     canDelete = state.profiles.size > 1,
                     onBack = { viewModel.openSheet(ActiveSheet.PROFILES) },
-                    onSave = { name, startArgb, endArgb, js, cookies, thirdP, popups, tracker, desktop, darkWeb, zoom, isLocked, isEphemeral ->
+                    onSave = { name, iconKey, startArgb, endArgb, js, cookies, thirdP, popups, tracker, desktop, darkWeb, zoom, isLocked, isEphemeral ->
                         viewModel.saveProfile(
                             existing = state.editingProfile,
                             name = name,
+                            iconKey = iconKey,
                             startColorArgb = startArgb,
                             endColorArgb = endArgb,
                             javaScriptEnabled = js,
@@ -936,11 +975,11 @@ private fun SplitPaneHost(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(gradient.linearBrush()),
+                Icon(
+                    imageVector = ProfileIcons.resolve(profile.iconKey),
+                    contentDescription = null,
+                    tint = gradient.accent,
+                    modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = profile.name,

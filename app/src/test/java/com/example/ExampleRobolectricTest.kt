@@ -10,7 +10,12 @@ import com.example.data.BrowserSettings
 import com.example.data.ProfileEntity
 import com.example.data.RefreshMode
 import com.example.data.SearchEngine
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Work
 import com.example.data.ToolbarStyle
+import com.example.ui.ProfileIcons
+import com.example.ui.theme.M3CleanPalette
 import com.example.ui.theme.M3ColorEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,11 +89,27 @@ class ExampleRobolectricTest {
         assertTrue(profile.isEphemeral)
 
         val defaults = BrowserSettings()
-        assertEquals(ToolbarStyle.QUETTA_BOTTOM, defaults.toolbarStyle)
+        assertEquals(ToolbarStyle.FLOAT_DOWN, defaults.toolbarStyle)
         assertEquals(RefreshMode.BUTTON_ONLY, defaults.refreshMode)
         assertTrue(defaults.autoHideToolbar)
         assertTrue(defaults.toolbarGesturesEnabled)
         assertTrue(defaults.quickDialsEnabled)
+
+        assertEquals(4, ToolbarStyle.entries.size)
+        assertEquals(listOf("Float Down", "Float Top", "Bottom", "Top"), ToolbarStyle.entries.map { it.label })
+        assertTrue(ToolbarStyle.entries.none { it.label.contains("Quetta", ignoreCase = true) })
+    }
+
+    @Test
+    fun `clean m3 palette and profile icons resolve properly`() {
+        assertTrue(M3CleanPalette.curatedSwatches.size >= 12)
+        assertTrue(M3CleanPalette.curatedPairs.size >= 6)
+        val toned = M3ColorEngine.withTone(M3CleanPalette.curatedSwatches.first(), 62f)
+        assertTrue(kotlin.math.abs(M3ColorEngine.fromArgb(toned).tone - 62f) < 5f)
+
+        assertEquals(12, ProfileIcons.options.size)
+        assertEquals(Icons.Rounded.Work, ProfileIcons.resolve("work"))
+        assertEquals(Icons.Rounded.Person, ProfileIcons.resolve("nonexistent_key"))
     }
 
     @Test
@@ -129,8 +150,8 @@ class ExampleRobolectricTest {
     @Test
     fun `backup json serializer round-trips profiles and bookmarks`() {
         val profiles = listOf(
-            ProfileEntity(id = 1L, name = "Main", webkitProfileKey = "k1", isLocked = true),
-            ProfileEntity(id = 2L, name = "Vault", webkitProfileKey = "k2", isEphemeral = true),
+            ProfileEntity(id = 1L, name = "Main", iconKey = "person", webkitProfileKey = "k1", isLocked = true),
+            ProfileEntity(id = 2L, name = "Vault", iconKey = "shield", webkitProfileKey = "k2", isEphemeral = true),
         )
         val bookmarks = listOf(
             BookmarkEntity(id = 10L, profileId = 2L, title = "Kotlin", url = "https://kotlinlang.org"),
@@ -139,6 +160,7 @@ class ExampleRobolectricTest {
         val imported = BackupJsonSerializer.importFromJson(json)
         assertEquals(2, imported.profiles.size)
         assertEquals("Vault", imported.profiles[1].name)
+        assertEquals("shield", imported.profiles[1].iconKey)
         assertTrue(imported.profiles[0].isLocked)
         assertTrue(imported.profiles[1].isEphemeral)
         assertEquals(1, imported.bookmarks.size)

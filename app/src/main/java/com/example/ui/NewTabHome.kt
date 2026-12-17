@@ -166,11 +166,11 @@ fun NewTabHome(
                             .testTag("home_profile_chip"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(profileGradient.onGradient),
+                        Icon(
+                            imageVector = ProfileIcons.resolve(activeProfile?.iconKey),
+                            contentDescription = activeProfile?.name,
+                            tint = profileGradient.onGradient,
+                            modifier = Modifier.size(15.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(

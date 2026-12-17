@@ -317,11 +317,11 @@ fun UnifiedTabsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) gradient.onGradient else gradient.accent),
+                        Icon(
+                            imageVector = ProfileIcons.resolve(profile.iconKey),
+                            contentDescription = null,
+                            tint = if (selected) gradient.onGradient else gradient.accent,
+                            modifier = Modifier.size(15.dp),
                         )
                         Text(
                             text = profile.name,
@@ -356,6 +356,7 @@ fun UnifiedTabsSheet(
                     UnifiedTabCard(
                         tab = tab,
                         profileName = profile?.name ?: stringResource(R.string.label_profile),
+                        profileIconKey = profile?.iconKey ?: "person",
                         gradient = gradient,
                         title = currentTitle.ifBlank { stringResource(R.string.label_new_tab) },
                         host = UrlUtils.extractHost(currentUrl).ifBlank { stringResource(R.string.label_new_tab) },
@@ -377,6 +378,7 @@ fun UnifiedTabsSheet(
 private fun UnifiedTabCard(
     tab: TabEntity,
     profileName: String,
+    profileIconKey: String,
     gradient: ProfileGradient,
     title: String,
     host: String,
@@ -492,11 +494,11 @@ private fun UnifiedTabCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(gradient.linearBrush()),
+                    Icon(
+                        imageVector = ProfileIcons.resolve(profileIconKey),
+                        contentDescription = null,
+                        tint = gradient.accent,
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = profileName,

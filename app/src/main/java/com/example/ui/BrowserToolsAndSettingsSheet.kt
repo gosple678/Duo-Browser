@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -168,7 +167,7 @@ fun ToolsAndSettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Person,
+                            imageVector = ProfileIcons.resolve(activeProfile.iconKey),
                             contentDescription = null,
                             tint = profileGradient.onGradient,
                             modifier = Modifier.size(16.dp),
@@ -296,25 +295,32 @@ fun ToolsAndSettingsSheet(
                 }
             }
 
-            // Quetta Toolbar & Refresh Mode options
+            // Toolbar Layout & Refresh Mode options
             SectionLabel(
                 icon = Icons.Rounded.Dock,
                 label = stringResource(R.string.label_toolbar),
                 accent = profileGradient.accent,
             )
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ToolbarStyle.entries.forEach { style ->
-                    SelectableColorChip(
-                        label = style.label,
-                        selected = style == settings.toolbarStyle,
-                        gradient = profileGradient,
-                        modifier = Modifier.weight(1f),
-                        tag = "toolbar_chip_${style.name}",
-                        onClick = { onSetToolbarStyle(style) },
-                    )
+                ToolbarStyle.entries.chunked(2).forEach { rowStyles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowStyles.forEach { style ->
+                            SelectableColorChip(
+                                label = style.label,
+                                selected = style == settings.toolbarStyle,
+                                gradient = profileGradient,
+                                modifier = Modifier.weight(1f),
+                                tag = "toolbar_chip_${style.name}",
+                                onClick = { onSetToolbarStyle(style) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1071,11 +1077,11 @@ fun SiteInfoSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(profileGradient.linearBrush()),
+                        Icon(
+                            imageVector = ProfileIcons.resolve(activeProfile?.iconKey),
+                            contentDescription = null,
+                            tint = profileGradient.accent,
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = activeProfile?.name ?: stringResource(R.string.label_profile),

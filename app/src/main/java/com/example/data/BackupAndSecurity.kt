@@ -39,6 +39,7 @@ object BackupJsonSerializer {
                 JSONObject().apply {
                     put("id", p.id)
                     put("name", p.name)
+                    put("iconKey", p.iconKey)
                     put("startColorArgb", p.startColorArgb)
                     put("endColorArgb", p.endColorArgb)
                     put("javaScriptEnabled", p.javaScriptEnabled)
@@ -82,8 +83,9 @@ object BackupJsonSerializer {
                     id = obj.optLong("id", 0L),
                     name = obj.optString("name", "Profile").take(20).ifBlank { "Profile" },
                     webkitProfileKey = key,
-                    startColorArgb = obj.optInt("startColorArgb", 0xFF3F6EE8.toInt()),
-                    endColorArgb = obj.optInt("endColorArgb", 0xFF00A8D6.toInt()),
+                    iconKey = obj.optString("iconKey", "person").ifBlank { "person" },
+                    startColorArgb = obj.optInt("startColorArgb", com.example.ui.theme.ProfileGradients.DEFAULT_START_ARGB),
+                    endColorArgb = obj.optInt("endColorArgb", com.example.ui.theme.ProfileGradients.DEFAULT_END_ARGB),
                     javaScriptEnabled = obj.optBoolean("javaScriptEnabled", true),
                     cookiesEnabled = obj.optBoolean("cookiesEnabled", true),
                     thirdPartyCookiesEnabled = obj.optBoolean("thirdPartyCookiesEnabled", false),

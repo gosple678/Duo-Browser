@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ProfileEntity
 import com.example.data.TabEntity
+import com.example.ui.theme.M3CleanPalette
 import com.example.ui.theme.M3ColorEngine
 import com.example.ui.theme.ProfileGradient
 import com.example.ui.theme.ProfileGradients
@@ -258,20 +260,12 @@ fun ProfilePickerSheet(
                                     .background(gradient.linearBrush()),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (isCurrent) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = profile.name,
-                                        tint = gradient.onGradient,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                } else {
-                                    Text(
-                                        text = profile.name.take(2).uppercase(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = gradient.onGradient,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = ProfileIcons.resolve(profile.iconKey),
+                                    contentDescription = profile.name,
+                                    tint = gradient.onGradient,
+                                    modifier = Modifier.size(22.dp),
+                                )
                             }
 
                             Spacer(modifier = Modifier.width(12.dp))
@@ -288,6 +282,14 @@ fun ProfilePickerSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (isCurrent) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = gradient.accent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Surface(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -372,6 +374,7 @@ fun ProfileEditorSheet(
     onBack: () -> Unit,
     onSave: (
         name: String,
+        iconKey: String,
         startColorArgb: Int,
         endColorArgb: Int,
         javaScriptEnabled: Boolean,
@@ -393,10 +396,11 @@ fun ProfileEditorSheet(
     BackHandler(onBack = onBack)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val defaultStart = MaterialTheme.colorScheme.primary.toArgb()
-    val defaultEnd = MaterialTheme.colorScheme.tertiary.toArgb()
+    val defaultStart = ProfileGradients.DEFAULT_START_ARGB
+    val defaultEnd = ProfileGradients.DEFAULT_END_ARGB
 
     var name by remember(editingProfile) { mutableStateOf(editingProfile?.name ?: "") }
+    var iconKey by remember(editingProfile) { mutableStateOf(editingProfile?.iconKey ?: "person") }
     var startArgb by remember(editingProfile) {
         mutableIntStateOf(editingProfile?.startColorArgb ?: defaultStart)
     }
@@ -482,6 +486,7 @@ fun ProfileEditorSheet(
                             .clickable {
                                 onSave(
                                     name.ifBlank { "Profile" },
+                                    iconKey,
                                     startArgb,
                                     endArgb,
                                     jsEnabled,
@@ -527,9 +532,17 @@ fun ProfileEditorSheet(
                         .testTag("profile_name_input"),
                 )
 
-                // Full Custom Material 3 Hue & Tone Gradient Picker
-                M3CustomGradientPicker(
+                // Profile Icon Picker
+                ProfileIconPickerCard(
+                    selectedIconKey = iconKey,
+                    gradient = selectedGradient,
+                    onSelectIcon = { iconKey = it },
+                )
+
+                // Clean Material 3 Tonal Swatch & Gradient Pair Picker
+                M3CleanColorPicker(
                     previewName = name.ifBlank { stringResource(R.string.label_profile) },
+                    iconKey = iconKey,
                     startArgb = startArgb,
                     endArgb = endArgb,
                     gradient = selectedGradient,
@@ -699,8 +712,67 @@ fun ProfileEditorSheet(
 }
 
 @Composable
-private fun M3CustomGradientPicker(
+private fun ProfileIconPickerCard(
+    selectedIconKey: String,
+    gradient: ProfileGradient,
+    onSelectIcon: (String) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.label_icon),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(ProfileIcons.options, key = { it.key }) { option ->
+                    val selected = option.key == selectedIconKey
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (selected) gradient.linearBrush()
+                                else SolidColor(MaterialTheme.colorScheme.surfaceContainer),
+                            )
+                            .border(
+                                width = if (selected) 0.dp else 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .clickable { onSelectIcon(option.key) }
+                            .testTag("profile_icon_${option.key}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = option.icon,
+                            contentDescription = option.label,
+                            tint = if (selected) gradient.onGradient else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun M3CleanColorPicker(
     previewName: String,
+    iconKey: String,
     startArgb: Int,
     endArgb: Int,
     gradient: ProfileGradient,
@@ -719,22 +791,6 @@ private fun M3CustomGradientPicker(
             scheme.primaryContainer,
             scheme.secondaryContainer,
             scheme.tertiaryContainer,
-            scheme.inversePrimary,
-            scheme.error,
-        )
-    }
-
-    val hueSpectrumBrush = remember {
-        Brush.horizontalGradient(
-            listOf(
-                Color(0xFFFF0000),
-                Color(0xFFFFFF00),
-                Color(0xFF00FF00),
-                Color(0xFF00FFFF),
-                Color(0xFF0000FF),
-                Color(0xFFFF00FF),
-                Color(0xFFFF0000),
-            ),
         )
     }
 
@@ -752,7 +808,7 @@ private fun M3CustomGradientPicker(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
+                    .height(68.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(gradient.linearBrush())
                     .padding(horizontal = 16.dp),
@@ -761,24 +817,63 @@ private fun M3CustomGradientPicker(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Icon(
+                        imageVector = ProfileIcons.resolve(iconKey),
+                        contentDescription = previewName,
+                        tint = gradient.onGradient,
+                        modifier = Modifier.size(24.dp),
+                    )
                     Text(
                         text = previewName,
                         style = MaterialTheme.typography.titleMedium,
                         color = gradient.onGradient,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${M3ColorEngine.formatToneLabel(startArgb)} → ${M3ColorEngine.formatToneLabel(endArgb)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = gradient.onGradient.copy(alpha = 0.9f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            // Start / End Stop Selector + Swap + Harmony
+            // Curated Harmonious M3 Gradient Pairs
+            Text(
+                text = stringResource(R.string.label_pairs),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(M3CleanPalette.curatedPairs, key = { it.label }) { pair ->
+                    val pairGradient = ProfileGradients.fromArgb(pair.startArgb, pair.endArgb)
+                    val selected = (startArgb == pair.startArgb && endArgb == pair.endArgb)
+                    Row(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pairGradient.linearBrush())
+                            .border(
+                                width = if (selected) 2.5.dp else 0.dp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                            .clickable { onUpdateColors(pair.startArgb, pair.endArgb) }
+                            .padding(horizontal = 14.dp)
+                            .testTag("m3_pair_${pair.label}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pair.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = pairGradient.onGradient,
+                        )
+                    }
+                }
+            }
+
+            // Start / End Stop Selector + Swap
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -810,39 +905,14 @@ private fun M3CustomGradientPicker(
                         tint = gradient.accent,
                     )
                 }
-                IconButton(
-                    onClick = {
-                        val partner = M3ColorEngine.harmoniousPartnerArgb(startArgb)
-                        onUpdateColors(startArgb, partner)
-                    },
-                    modifier = Modifier.testTag("m3_harmony_colors"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = stringResource(R.string.label_harmony),
-                        tint = gradient.accent,
-                    )
-                }
             }
 
             // Dynamic Material You System Swatches
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.label_m3_system),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.label_colors),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = gradient.accent,
-                )
-            }
-
+            Text(
+                text = stringResource(R.string.label_m3_system),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -868,107 +938,52 @@ private fun M3CustomGradientPicker(
                 }
             }
 
-            // Hue Slider with full rainbow spectrum track
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_hue),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${activeHct.hue.roundToInt()}°",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = gradient.accent,
-                    )
-                }
-                Box(contentAlignment = Alignment.Center) {
+            // Clean M3 Tonal Swatch Grid
+            Text(
+                text = stringResource(R.string.label_swatches),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                M3CleanPalette.curatedSwatches.forEach { swatchArgb ->
+                    val selected = swatchArgb == activeArgb
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(hueSpectrumBrush),
-                    )
-                    Slider(
-                        value = activeHct.hue,
-                        onValueChange = { newHue ->
-                            val updated = M3ColorEngine.toArgb(newHue, activeHct.chroma.coerceAtLeast(0.45f), activeHct.tone)
-                            if (editingStart) onUpdateColors(updated, endArgb)
-                            else onUpdateColors(startArgb, updated)
-                        },
-                        valueRange = 0f..360f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(activeArgb),
-                            activeTrackColor = Color.Transparent,
-                            inactiveTrackColor = Color.Transparent,
-                        ),
-                        modifier = Modifier.testTag("m3_hue_slider"),
+                            .background(Color(swatchArgb))
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                            .clickable {
+                                if (editingStart) onUpdateColors(swatchArgb, endArgb)
+                                else onUpdateColors(startArgb, swatchArgb)
+                            },
                     )
                 }
             }
 
-            // Chroma Slider
+            // Subtle M3 Tone Depth Slider (Deep <-> Soft)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_chroma),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${(activeHct.chroma * 100f).roundToInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = gradient.accent,
-                    )
-                }
-                Slider(
-                    value = activeHct.chroma,
-                    onValueChange = { newChroma ->
-                        val updated = M3ColorEngine.toArgb(activeHct.hue, newChroma, activeHct.tone)
-                        if (editingStart) onUpdateColors(updated, endArgb)
-                        else onUpdateColors(startArgb, updated)
-                    },
-                    valueRange = 0.05f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(activeArgb),
-                        activeTrackColor = Color(activeArgb),
-                    ),
-                    modifier = Modifier.testTag("m3_chroma_slider"),
+                Text(
+                    text = stringResource(R.string.label_tone),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-
-            // Material 3 Tone Slider (T10 - T95)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_tone),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "T${activeHct.tone.roundToInt()}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = gradient.accent,
-                    )
-                }
                 Slider(
                     value = activeHct.tone,
                     onValueChange = { newTone ->
-                        val updated = M3ColorEngine.toArgb(activeHct.hue, activeHct.chroma, newTone)
+                        val updated = M3ColorEngine.withTone(activeArgb, newTone)
                         if (editingStart) onUpdateColors(updated, endArgb)
                         else onUpdateColors(startArgb, updated)
                     },
-                    valueRange = 12f..92f,
+                    valueRange = 28f..74f,
                     colors = SliderDefaults.colors(
                         thumbColor = Color(activeArgb),
                         activeTrackColor = Color(activeArgb),

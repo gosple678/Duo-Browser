@@ -602,6 +602,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun saveProfile(
         existing: ProfileEntity?,
         name: String,
+        iconKey: String,
         startColorArgb: Int,
         endColorArgb: Int,
         javaScriptEnabled: Boolean,
@@ -620,6 +621,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (existing == null) {
                 val created = repository.createProfile(
                     name = name,
+                    iconKey = iconKey,
                     startColorArgb = startColorArgb,
                     endColorArgb = endColorArgb,
                     javaScriptEnabled = javaScriptEnabled,
@@ -642,6 +644,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 val updated = existing.copy(
                     name = name.trim().ifEmpty { "Profile" }.take(20),
+                    iconKey = iconKey.ifBlank { "person" },
                     startColorArgb = startColorArgb,
                     endColorArgb = endColorArgb,
                     javaScriptEnabled = javaScriptEnabled,

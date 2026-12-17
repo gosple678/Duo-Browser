@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import kotlin.math.roundToInt
 
-// Google-style 4-color brand palette (used exclusively for the Duo Browser emblem)
+// Brand palette (used exclusively for the Duo Browser emblem)
 val DuoBlue = Color(0xFF4285F4)
 val DuoRed = Color(0xFFEA4335)
 val DuoYellow = Color(0xFFFBBC05)
@@ -40,16 +40,53 @@ val DarkOutlineVariant = Color(0xFF263244)
 
 @Immutable
 data class M3Hct(
-    val hue: Float,      // 0f..360f
-    val chroma: Float,   // 0f..1f
-    val tone: Float,     // 10f..95f (Material 3 tonal scale)
+    val hue: Float,
+    val chroma: Float,
+    val tone: Float,
 )
+
+@Immutable
+data class M3GradientPair(
+    val label: String,
+    val startArgb: Int,
+    val endArgb: Int,
+)
+
+object M3CleanPalette {
+    val curatedSwatches: List<Int> = listOf(
+        0xFF3B6FD8.toInt(), // Cobalt
+        0xFF4E8BD6.toInt(), // Sky
+        0xFF2F8F9D.toInt(), // Teal
+        0xFF3E9C82.toInt(), // Mint
+        0xFF538D6B.toInt(), // Sage
+        0xFF6B7FD7.toInt(), // Periwinkle
+        0xFF685BC7.toInt(), // Indigo
+        0xFF8C6BB1.toInt(), // Lavender
+        0xFFB565A7.toInt(), // Plum
+        0xFFC96886.toInt(), // Rose
+        0xFFD4766A.toInt(), // Coral
+        0xFFD69553.toInt(), // Amber
+        0xFF5E738B.toInt(), // Slate
+        0xFF455468.toInt(), // Graphite
+    )
+
+    val curatedPairs: List<M3GradientPair> = listOf(
+        M3GradientPair("Ocean", 0xFF3B6FD8.toInt(), 0xFF3B9BB8.toInt()),
+        M3GradientPair("Dusk", 0xFF5E5CE6.toInt(), 0xFF8C6BB1.toInt()),
+        M3GradientPair("Sage", 0xFF3E9C82.toInt(), 0xFF538D6B.toInt()),
+        M3GradientPair("Coral", 0xFFC96886.toInt(), 0xFFD69553.toInt()),
+        M3GradientPair("Cobalt", 0xFF4E8BD6.toInt(), 0xFF6B7FD7.toInt()),
+        M3GradientPair("Berry", 0xFF8C6BB1.toInt(), 0xFFC96886.toInt()),
+        M3GradientPair("Lagoon", 0xFF2F8F9D.toInt(), 0xFF4E8BD6.toInt()),
+        M3GradientPair("Slate", 0xFF455468.toInt(), 0xFF647992.toInt()),
+    )
+}
 
 object M3ColorEngine {
     fun toArgb(hue: Float, chroma: Float, tone: Float): Int {
         val safeHue = ((hue % 360f) + 360f) % 360f
-        val safeChroma = chroma.coerceIn(0f, 1f)
-        val safeTone = (tone.coerceIn(10f, 95f)) / 100f
+        val safeChroma = chroma.coerceIn(0f, 0.85f)
+        val safeTone = (tone.coerceIn(18f, 88f)) / 100f
         return ColorUtils.HSLToColor(floatArrayOf(safeHue, safeChroma, safeTone))
     }
 
@@ -59,34 +96,38 @@ object M3ColorEngine {
         return M3Hct(
             hue = hsl[0].coerceIn(0f, 360f),
             chroma = hsl[1].coerceIn(0f, 1f),
-            tone = (hsl[2] * 100f).coerceIn(10f, 95f),
+            tone = (hsl[2] * 100f).coerceIn(18f, 88f),
         )
+    }
+
+    fun withTone(argb: Int, tone: Float): Int {
+        val hct = fromArgb(argb)
+        return toArgb(hct.hue, hct.chroma.coerceIn(0.18f, 0.72f), tone)
     }
 
     fun harmoniousPartnerArgb(startArgb: Int): Int {
         val hct = fromArgb(startArgb)
-        val partnerHue = (hct.hue + 42f) % 360f
-        val partnerTone = if (hct.tone > 55f) (hct.tone - 18f).coerceAtLeast(25f) else (hct.tone + 18f).coerceAtMost(82f)
-        return toArgb(partnerHue, (hct.chroma * 0.95f).coerceIn(0.35f, 0.92f), partnerTone)
+        val partnerHue = (hct.hue + 34f) % 360f
+        val partnerTone = if (hct.tone > 54f) (hct.tone - 14f).coerceAtLeast(30f) else (hct.tone + 14f).coerceAtMost(78f)
+        return toArgb(partnerHue, hct.chroma.coerceIn(0.28f, 0.68f), partnerTone)
     }
 
     fun contrastForeground(startArgb: Int, endArgb: Int): Color {
         val lumStart = ColorUtils.calculateLuminance(startArgb)
         val lumEnd = ColorUtils.calculateLuminance(endArgb)
         val avgLum = (lumStart + lumEnd) / 2.0
-        return if (avgLum > 0.42) Color(0xFF0F172A) else Color.White
+        return if (avgLum > 0.44) Color(0xFF0F172A) else Color.White
     }
 
     fun tonalAccent(startArgb: Int, endArgb: Int): Color {
         val startLum = ColorUtils.calculateLuminance(startArgb)
-        val endLum = ColorUtils.calculateLuminance(endArgb)
-        val chosen = if (startLum in 0.08..0.65) startArgb else endArgb
+        val chosen = if (startLum in 0.08..0.62) startArgb else endArgb
         return Color(chosen)
     }
 
     fun formatToneLabel(argb: Int): String {
         val hct = fromArgb(argb)
-        return "H${hct.hue.roundToInt()} · T${hct.tone.roundToInt()}"
+        return "T${hct.tone.roundToInt()}"
     }
 }
 
@@ -109,48 +150,28 @@ data class ProfileGradient(
 }
 
 object ProfileGradients {
-    const val DEFAULT_START_ARGB: Int = 0xFF3F6EE8.toInt()
-    const val DEFAULT_END_ARGB: Int = 0xFF00A8D6.toInt()
+    const val DEFAULT_START_ARGB: Int = 0xFF3B6FD8.toInt()
+    const val DEFAULT_END_ARGB: Int = 0xFF3B9BB8.toInt()
 
-    const val ALT_START_ARGB: Int = 0xFF7B4DFF.toInt()
-    const val ALT_END_ARGB: Int = 0xFFD946EF.toInt()
-
-    // Legacy fallback list used solely for migrating v1 Room rows
-    private val legacyPairs: List<Pair<Int, Int>> = listOf(
-        0xFF4285F4.toInt() to 0xFF00C6FF.toInt(),
-        0xFFEA4335.toInt() to 0xFFFF7A59.toInt(),
-        0xFFFBBC05.toInt() to 0xFFFF8C00.toInt(),
-        0xFF34A853.toInt() to 0xFF00D2A0.toInt(),
-        0xFF7F00FF.toInt() to 0xFFE100FF.toInt(),
-        0xFF0077B6.toInt() to 0xFF00B4D8.toInt(),
-        0xFFFF512F.toInt() to 0xFFF09819.toInt(),
-        0xFFD81B60.toInt() to 0xFFFF6F91.toInt(),
-        0xFF0F9D58.toInt() to 0xFF00E5FF.toInt(),
-        0xFF3F51B5.toInt() to 0xFF7C4DFF.toInt(),
-        0xFFB71C1C.toInt() to 0xFFFF5252.toInt(),
-        0xFF64DD17.toInt() to 0xFF00E676.toInt(),
-        0xFFFF6D00.toInt() to 0xFFFFD600.toInt(),
-        0xFF2979FF.toInt() to 0xFF80D8FF.toInt(),
-        0xFFC51162.toInt() to 0xFFFF4081.toInt(),
-        0xFF1B5E20.toInt() to 0xFF66BB6A.toInt(),
-        0xFF4A148C.toInt() to 0xFFAA00FF.toInt(),
-        0xFF37474F.toInt() to 0xFF78909C.toInt(),
-        0xFFFF3D00.toInt() to 0xFFFF9100.toInt(),
-        0xFF4285F4.toInt() to 0xFF34A853.toInt(),
-    )
+    const val ALT_START_ARGB: Int = 0xFF5E5CE6.toInt()
+    const val ALT_END_ARGB: Int = 0xFF8C6BB1.toInt()
 
     fun legacyPair(index: Int): Pair<Int, Int> {
-        val safe = ((index % legacyPairs.size) + legacyPairs.size) % legacyPairs.size
-        return legacyPairs[safe]
+        val list = M3CleanPalette.curatedPairs
+        val safe = ((index % list.size) + list.size) % list.size
+        return list[safe].startArgb to list[safe].endArgb
     }
 
     fun fromArgb(startArgb: Int, endArgb: Int): ProfileGradient {
         val start = if (startArgb == 0) DEFAULT_START_ARGB else startArgb
         val end = if (endArgb == 0) DEFAULT_END_ARGB else endArgb
+        val matchedPair = M3CleanPalette.curatedPairs.firstOrNull {
+            (it.startArgb == start && it.endArgb == end) || (it.startArgb == end && it.endArgb == start)
+        }
         return ProfileGradient(
             startArgb = start,
             endArgb = end,
-            label = M3ColorEngine.formatToneLabel(start),
+            label = matchedPair?.label ?: M3ColorEngine.formatToneLabel(start),
             colors = listOf(Color(start), Color(end)),
             accent = M3ColorEngine.tonalAccent(start, end),
             onGradient = M3ColorEngine.contrastForeground(start, end),

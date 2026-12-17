@@ -31,6 +31,7 @@ class BrowserRepository(
                 ProfileEntity(
                     name = "Main",
                     webkitProfileKey = "duo_main",
+                    iconKey = "person",
                     startColorArgb = ProfileGradients.DEFAULT_START_ARGB,
                     endColorArgb = ProfileGradients.DEFAULT_END_ARGB,
                 ),
@@ -39,6 +40,7 @@ class BrowserRepository(
                 ProfileEntity(
                     name = "Duo",
                     webkitProfileKey = "duo_alt",
+                    iconKey = "work",
                     startColorArgb = ProfileGradients.ALT_START_ARGB,
                     endColorArgb = ProfileGradients.ALT_END_ARGB,
                 ),
@@ -99,6 +101,7 @@ class BrowserRepository(
 
     suspend fun createProfile(
         name: String,
+        iconKey: String = "person",
         startColorArgb: Int,
         endColorArgb: Int,
         javaScriptEnabled: Boolean = true,
@@ -117,6 +120,7 @@ class BrowserRepository(
         val entity = ProfileEntity(
             name = cleanName,
             webkitProfileKey = key,
+            iconKey = iconKey.ifBlank { "person" },
             startColorArgb = startColorArgb,
             endColorArgb = endColorArgb,
             javaScriptEnabled = javaScriptEnabled,

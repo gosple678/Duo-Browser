@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -99,7 +98,7 @@ import com.example.ui.theme.ProfileGradients
 import kotlin.math.abs
 
 @Composable
-fun QuettaStatusStrip(
+fun BrowserStatusStrip(
     isLoading: Boolean,
     progress: Int,
     profileGradient: ProfileGradient,
@@ -159,6 +158,7 @@ fun TopOmniboxBar(
     isBookmarked: Boolean,
     compactMode: Boolean,
     gesturesEnabled: Boolean,
+    activeProfile: ProfileEntity?,
     profileGradient: ProfileGradient,
     findOpen: Boolean,
     findCurrent: Int,
@@ -201,13 +201,15 @@ fun TopOmniboxBar(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = verticalPadding),
             ) {
-                QuettaOmniboxPill(
+                BrowserOmniboxPill(
                     currentUrl = currentUrl,
                     isLoading = isLoading,
                     isBookmarked = isBookmarked,
                     pillHeight = pillHeight,
+                    compactActions = false,
                     gesturesEnabled = gesturesEnabled,
                     isBottomAnchored = false,
+                    activeProfile = activeProfile,
                     profileGradient = profileGradient,
                     onFocusAndQueryChange = { focused, q ->
                         omniboxFocused = focused
@@ -281,7 +283,184 @@ fun TopOmniboxBar(
 }
 
 @Composable
-fun QuettaBottomDeck(
+fun BrowserTopFloatDeck(
+    visible: Boolean,
+    currentUrl: String,
+    isLoading: Boolean,
+    progress: Int,
+    isBookmarked: Boolean,
+    compactMode: Boolean,
+    gesturesEnabled: Boolean,
+    canGoBack: Boolean,
+    tabCount: Int,
+    activeProfile: ProfileEntity?,
+    profileGradient: ProfileGradient,
+    tabs: List<TabEntity>,
+    bookmarks: List<BookmarkEntity>,
+    history: List<HistoryEntity>,
+    profiles: List<ProfileEntity>,
+    activeTabId: Long,
+    onSubmitUrl: (String) -> Unit,
+    onOpenSuggestion: (OmniboxSuggestion) -> Unit,
+    onReloadOrStop: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onOpenSiteInfo: () -> Unit,
+    onBack: () -> Unit,
+    onOpenTabs: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSwipeTab: (Int) -> Unit,
+    onCollapseToolbar: () -> Unit,
+    onExpandToolbar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var omniboxFocused by remember { mutableStateOf(false) }
+    var liveQuery by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(tween(200)) { -it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(150)),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 12.dp,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = if (compactMode) 4.dp else 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            IconButton(
+                                onClick = onBack,
+                                enabled = canGoBack,
+                                modifier = Modifier.testTag("top_float_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.label_back),
+                                    tint = if (canGoBack) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                                    },
+                                )
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                BrowserOmniboxPill(
+                                    currentUrl = currentUrl,
+                                    isLoading = isLoading,
+                                    isBookmarked = isBookmarked,
+                                    pillHeight = if (compactMode) 40.dp else 44.dp,
+                                    compactActions = true,
+                                    gesturesEnabled = gesturesEnabled,
+                                    isBottomAnchored = false,
+                                    activeProfile = activeProfile,
+                                    profileGradient = profileGradient,
+                                    onFocusAndQueryChange = { focused, q ->
+                                        omniboxFocused = focused
+                                        liveQuery = q
+                                    },
+                                    onSubmitUrl = onSubmitUrl,
+                                    onReloadOrStop = onReloadOrStop,
+                                    onToggleBookmark = onToggleBookmark,
+                                    onOpenSiteInfo = onOpenSiteInfo,
+                                    onSwipeTab = onSwipeTab,
+                                    onSwipeOpenTabs = onOpenTabs,
+                                    onSwipeCollapse = onCollapseToolbar,
+                                )
+                            }
+
+                            TabCountBadgeButton(
+                                tabCount = tabCount,
+                                profileGradient = profileGradient,
+                                onClick = onOpenTabs,
+                            )
+
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("top_float_settings_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = stringResource(R.string.label_settings),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        if (isLoading) {
+                            LinearProgressIndicator(
+                                progress = { (progress.coerceIn(5, 100)) / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp),
+                                color = profileGradient.accent,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainer,
+                            )
+                        }
+                    }
+                }
+
+                if (omniboxFocused) {
+                    OmniboxSuggestionsCard(
+                        query = liveQuery,
+                        tabs = tabs,
+                        bookmarks = bookmarks,
+                        history = history,
+                        profiles = profiles,
+                        activeTabId = activeTabId,
+                        profileGradient = profileGradient,
+                        onPasteAndGo = { pasted ->
+                            onSubmitUrl(pasted)
+                            focusManager.clearFocus()
+                        },
+                        onOpenSuggestion = { suggestion ->
+                            onOpenSuggestion(suggestion)
+                            focusManager.clearFocus()
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !visible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(120)),
+        ) {
+            ToolbarRevealPill(
+                activeProfile = activeProfile,
+                profileGradient = profileGradient,
+                isBottomAnchored = false,
+                onClick = onExpandToolbar,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun BrowserBottomDeck(
     toolbarStyle: ToolbarStyle,
     visible: Boolean,
     currentUrl: String,
@@ -316,6 +495,8 @@ fun QuettaBottomDeck(
     onExpandToolbar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (toolbarStyle == ToolbarStyle.FLOAT_TOP) return
+
     var omniboxFocused by remember { mutableStateOf(false) }
     var liveQuery by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
@@ -355,7 +536,7 @@ fun QuettaBottomDeck(
                 }
 
                 when (toolbarStyle) {
-                    ToolbarStyle.QUETTA_BOTTOM -> {
+                    ToolbarStyle.BOTTOM_BAR -> {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surface,
@@ -395,13 +576,15 @@ fun QuettaBottomDeck(
                                             bottom = 2.dp,
                                         ),
                                 ) {
-                                    QuettaOmniboxPill(
+                                    BrowserOmniboxPill(
                                         currentUrl = currentUrl,
                                         isLoading = isLoading,
                                         isBookmarked = isBookmarked,
                                         pillHeight = if (compactMode) 42.dp else 46.dp,
+                                        compactActions = false,
                                         gesturesEnabled = gesturesEnabled,
                                         isBottomAnchored = true,
+                                        activeProfile = activeProfile,
                                         profileGradient = profileGradient,
                                         onFocusAndQueryChange = { focused, q ->
                                             omniboxFocused = focused
@@ -434,7 +617,7 @@ fun QuettaBottomDeck(
                         }
                     }
 
-                    ToolbarStyle.FLOATING_PILL -> {
+                    ToolbarStyle.FLOAT_DOWN -> {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -459,7 +642,7 @@ fun QuettaBottomDeck(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        .padding(horizontal = 6.dp, vertical = if (compactMode) 4.dp else 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
@@ -480,13 +663,15 @@ fun QuettaBottomDeck(
                                     }
 
                                     Box(modifier = Modifier.weight(1f)) {
-                                        QuettaOmniboxPill(
+                                        BrowserOmniboxPill(
                                             currentUrl = currentUrl,
                                             isLoading = isLoading,
                                             isBookmarked = isBookmarked,
-                                            pillHeight = 42.dp,
+                                            pillHeight = if (compactMode) 40.dp else 44.dp,
+                                            compactActions = true,
                                             gesturesEnabled = gesturesEnabled,
                                             isBottomAnchored = true,
+                                            activeProfile = activeProfile,
                                             profileGradient = profileGradient,
                                             onFocusAndQueryChange = { focused, q ->
                                                 omniboxFocused = focused
@@ -547,6 +732,8 @@ fun QuettaBottomDeck(
                             }
                         }
                     }
+
+                    ToolbarStyle.FLOAT_TOP -> Unit
                 }
             }
         }
@@ -556,33 +743,60 @@ fun QuettaBottomDeck(
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(120)),
         ) {
-            Row(
+            ToolbarRevealPill(
+                activeProfile = activeProfile,
+                profileGradient = profileGradient,
+                isBottomAnchored = true,
+                onClick = onExpandToolbar,
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(bottom = 10.dp)
-                    .minimumInteractiveComponentSize()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(profileGradient.linearBrush())
-                    .clickable(onClick = onExpandToolbar)
-                    .padding(horizontal = 14.dp)
-                    .testTag("toolbar_reveal_pill"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = stringResource(R.string.label_toolbar),
-                    tint = profileGradient.onGradient,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = activeProfile?.name ?: stringResource(R.string.label_profile),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = profileGradient.onGradient,
-                )
-            }
+                    .padding(bottom = 10.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun ToolbarRevealPill(
+    activeProfile: ProfileEntity?,
+    profileGradient: ProfileGradient,
+    isBottomAnchored: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(profileGradient.linearBrush())
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp)
+            .testTag("toolbar_reveal_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = if (isBottomAnchored) {
+                Icons.Rounded.KeyboardArrowUp
+            } else {
+                Icons.Rounded.KeyboardArrowDown
+            },
+            contentDescription = stringResource(R.string.label_toolbar),
+            tint = profileGradient.onGradient,
+            modifier = Modifier.size(18.dp),
+        )
+        Icon(
+            imageVector = ProfileIcons.resolve(activeProfile?.iconKey),
+            contentDescription = null,
+            tint = profileGradient.onGradient,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = activeProfile?.name ?: stringResource(R.string.label_profile),
+            style = MaterialTheme.typography.labelSmall,
+            color = profileGradient.onGradient,
+        )
     }
 }
 
@@ -720,13 +934,15 @@ private fun OmniboxSuggestionsCard(
 }
 
 @Composable
-private fun QuettaOmniboxPill(
+private fun BrowserOmniboxPill(
     currentUrl: String,
     isLoading: Boolean,
     isBookmarked: Boolean,
     pillHeight: androidx.compose.ui.unit.Dp,
+    compactActions: Boolean,
     gesturesEnabled: Boolean,
     isBottomAnchored: Boolean,
+    activeProfile: ProfileEntity?,
     profileGradient: ProfileGradient,
     onFocusAndQueryChange: (Boolean, String) -> Unit,
     onSubmitUrl: (String) -> Unit,
@@ -777,15 +993,22 @@ private fun QuettaOmniboxPill(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (dragX > 0f) onSwipeTab(-1) else onSwipeTab(1)
                     } else if (abs(dragY) > abs(dragX)) {
-                        if (dragY < -75f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onSwipeOpenTabs()
-                        } else if (isBottomAnchored && dragY > 70f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwipeCollapse()
-                        } else if (!isBottomAnchored && dragY > 75f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onSwipeOpenTabs()
+                        if (isBottomAnchored) {
+                            if (dragY < -75f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSwipeOpenTabs()
+                            } else if (dragY > 70f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwipeCollapse()
+                            }
+                        } else {
+                            if (dragY > 75f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSwipeOpenTabs()
+                            } else if (dragY < -70f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwipeCollapse()
+                            }
                         }
                     }
                     dragX = 0f
@@ -825,21 +1048,34 @@ private fun QuettaOmniboxPill(
             modifier = Modifier.testTag("omnibox_site_info_button"),
         ) {
             val hasUrl = currentUrl.isNotBlank()
-            val icon = when {
-                !hasUrl -> Icons.Rounded.Search
-                UrlUtils.isHttps(currentUrl) -> Icons.Rounded.Lock
-                else -> Icons.Rounded.LockOpen
+            if (!hasUrl) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(profileGradient.linearBrush()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ProfileIcons.resolve(activeProfile?.iconKey),
+                        contentDescription = stringResource(R.string.label_site_info),
+                        tint = profileGradient.onGradient,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            } else {
+                val icon = if (UrlUtils.isHttps(currentUrl)) Icons.Rounded.Lock else Icons.Rounded.LockOpen
+                Icon(
+                    imageVector = icon,
+                    contentDescription = stringResource(R.string.label_site_info),
+                    tint = if (UrlUtils.isHttps(currentUrl)) {
+                        profileGradient.accent
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(19.dp),
+                )
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = stringResource(R.string.label_site_info),
-                tint = if (hasUrl && UrlUtils.isHttps(currentUrl)) {
-                    profileGradient.accent
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(19.dp),
-            )
         }
 
         Box(
@@ -902,16 +1138,18 @@ private fun QuettaOmniboxPill(
                 )
             }
         } else if (currentUrl.isNotBlank()) {
-            IconButton(
-                onClick = onToggleBookmark,
-                modifier = Modifier.testTag("omnibox_bookmark_button"),
-            ) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = stringResource(R.string.label_bookmarks),
-                    tint = if (isBookmarked) profileGradient.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+            if (!compactActions) {
+                IconButton(
+                    onClick = onToggleBookmark,
+                    modifier = Modifier.testTag("omnibox_bookmark_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = stringResource(R.string.label_bookmarks),
+                        tint = if (isBookmarked) profileGradient.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             IconButton(
                 onClick = onReloadOrStop,
@@ -1013,11 +1251,11 @@ private fun NavigationActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(profileGradient.onGradient),
+            Icon(
+                imageVector = ProfileIcons.resolve(activeProfile?.iconKey),
+                contentDescription = null,
+                tint = profileGradient.onGradient,
+                modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(

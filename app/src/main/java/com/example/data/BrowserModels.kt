@@ -31,9 +31,10 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class ToolbarStyle(val label: String) {
-    QUETTA_BOTTOM("Quetta"),
+    FLOAT_DOWN("Float Down"),
+    FLOAT_TOP("Float Top"),
+    BOTTOM_BAR("Bottom"),
     TOP_BAR("Top"),
-    FLOATING_PILL("Float"),
 }
 
 enum class RefreshMode(val label: String) {
@@ -54,7 +55,7 @@ data class BrowserSettings(
     val dynamicColor: Boolean = true,
     val clearTabsOnExit: Boolean = false,
     val compactOmnibox: Boolean = false,
-    val toolbarStyle: ToolbarStyle = ToolbarStyle.QUETTA_BOTTOM,
+    val toolbarStyle: ToolbarStyle = ToolbarStyle.FLOAT_DOWN,
     val autoHideToolbar: Boolean = true,
     val toolbarGesturesEnabled: Boolean = true,
     val refreshMode: RefreshMode = RefreshMode.BUTTON_ONLY,
@@ -69,6 +70,7 @@ data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val webkitProfileKey: String,
+    val iconKey: String = "person",
     val gradientIndex: Int = 0,
     val startColorArgb: Int = ProfileGradients.DEFAULT_START_ARGB,
     val endColorArgb: Int = ProfileGradients.DEFAULT_END_ARGB,
