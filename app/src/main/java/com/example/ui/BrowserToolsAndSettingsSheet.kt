@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -35,8 +36,14 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Dock
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -47,6 +54,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -76,8 +86,10 @@ import com.example.data.BookmarkEntity
 import com.example.data.BrowserSettings
 import com.example.data.HistoryEntity
 import com.example.data.ProfileEntity
+import com.example.data.RefreshMode
 import com.example.data.SearchEngine
 import com.example.data.ThemeMode
+import com.example.data.ToolbarStyle
 import com.example.ui.theme.ProfileGradient
 import com.example.ui.theme.ProfileGradients
 import kotlin.math.roundToInt
@@ -89,9 +101,15 @@ fun ToolsAndSettingsSheet(
     activeProfile: ProfileEntity?,
     profileGradient: ProfileGradient,
     hasActiveUrl: Boolean,
+    inSplitMode: Boolean,
+    hasLockedProfiles: Boolean,
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenProfiles: () -> Unit,
+    onOpenReader: () -> Unit,
+    onToggleSplit: () -> Unit,
+    onLockAllProfiles: () -> Unit,
     onOpenFindInPage: () -> Unit,
     onSharePage: () -> Unit,
     onNewTab: () -> Unit,
@@ -100,8 +118,14 @@ fun ToolsAndSettingsSheet(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
     onSetCompactOmnibox: (Boolean) -> Unit,
-    onSetPullToRefresh: (Boolean) -> Unit,
+    onSetToolbarStyle: (ToolbarStyle) -> Unit,
+    onSetAutoHideToolbar: (Boolean) -> Unit,
+    onSetToolbarGesturesEnabled: (Boolean) -> Unit,
+    onSetRefreshMode: (RefreshMode) -> Unit,
+    onSetQuickDialsEnabled: (Boolean) -> Unit,
     onSetClearTabsOnExit: (Boolean) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onUpdateActiveProfile: ((ProfileEntity) -> ProfileEntity) -> Unit,
     onClearCookies: (ProfileEntity) -> Unit,
     onClearCache: (ProfileEntity) -> Unit,
@@ -125,7 +149,6 @@ fun ToolsAndSettingsSheet(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header with Duo Brand compact lockup & active profile badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +182,7 @@ fun ToolsAndSettingsSheet(
                 }
             }
 
-            // Quick Action Tiles (icons + 1-word labels)
+            // Quick Action Tiles
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -181,6 +204,28 @@ fun ToolsAndSettingsSheet(
                     onClick = onOpenHistory,
                 )
                 QuickTile(
+                    icon = Icons.Rounded.Download,
+                    label = stringResource(R.string.label_downloads),
+                    accent = profileGradient.accent,
+                    modifier = Modifier.weight(1f),
+                    tag = "tools_downloads",
+                    onClick = onOpenDownloads,
+                )
+                QuickTile(
+                    icon = Icons.Rounded.Splitscreen,
+                    label = stringResource(if (inSplitMode) R.string.label_exit_split else R.string.label_split),
+                    accent = profileGradient.accent,
+                    modifier = Modifier.weight(1f),
+                    tag = "tools_split",
+                    onClick = onToggleSplit,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QuickTile(
                     icon = Icons.Rounded.Add,
                     label = stringResource(R.string.label_new_tab),
                     accent = profileGradient.accent,
@@ -188,13 +233,15 @@ fun ToolsAndSettingsSheet(
                     tag = "tools_new_tab",
                     onClick = onNewTab,
                 )
-            }
-
-            if (hasActiveUrl) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                if (hasActiveUrl) {
+                    QuickTile(
+                        icon = Icons.Rounded.AutoStories,
+                        label = stringResource(R.string.label_reader),
+                        accent = profileGradient.accent,
+                        modifier = Modifier.weight(1f),
+                        tag = "tools_reader",
+                        onClick = onOpenReader,
+                    )
                     QuickTile(
                         icon = Icons.Rounded.FindInPage,
                         label = stringResource(R.string.label_find),
@@ -211,6 +258,23 @@ fun ToolsAndSettingsSheet(
                         tag = "tools_share",
                         onClick = onSharePage,
                     )
+                } else if (hasLockedProfiles) {
+                    QuickTile(
+                        icon = Icons.Rounded.Lock,
+                        label = stringResource(R.string.label_lock_all),
+                        accent = profileGradient.accent,
+                        modifier = Modifier.weight(1f),
+                        tag = "tools_lock_all",
+                        onClick = onLockAllProfiles,
+                    )
+                }
+            }
+
+            if (hasActiveUrl) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     QuickTile(
                         icon = Icons.Rounded.Refresh,
                         label = stringResource(R.string.label_reload),
@@ -218,6 +282,95 @@ fun ToolsAndSettingsSheet(
                         modifier = Modifier.weight(1f),
                         tag = "tools_reload",
                         onClick = onReload,
+                    )
+                    if (hasLockedProfiles) {
+                        QuickTile(
+                            icon = Icons.Rounded.Lock,
+                            label = stringResource(R.string.label_lock_all),
+                            accent = profileGradient.accent,
+                            modifier = Modifier.weight(1f),
+                            tag = "tools_lock_all",
+                            onClick = onLockAllProfiles,
+                        )
+                    }
+                }
+            }
+
+            // Quetta Toolbar & Refresh Mode options
+            SectionLabel(
+                icon = Icons.Rounded.Dock,
+                label = stringResource(R.string.label_toolbar),
+                accent = profileGradient.accent,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ToolbarStyle.entries.forEach { style ->
+                    SelectableColorChip(
+                        label = style.label,
+                        selected = style == settings.toolbarStyle,
+                        gradient = profileGradient,
+                        modifier = Modifier.weight(1f),
+                        tag = "toolbar_chip_${style.name}",
+                        onClick = { onSetToolbarStyle(style) },
+                    )
+                }
+            }
+
+            SectionLabel(
+                icon = Icons.Rounded.Refresh,
+                label = stringResource(R.string.label_refresh),
+                accent = profileGradient.accent,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RefreshMode.entries.forEach { mode ->
+                    SelectableColorChip(
+                        label = mode.label,
+                        selected = mode == settings.refreshMode,
+                        gradient = profileGradient,
+                        modifier = Modifier.weight(1f),
+                        tag = "refresh_chip_${mode.name}",
+                        onClick = { onSetRefreshMode(mode) },
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.VisibilityOff,
+                        label = stringResource(R.string.label_auto_hide),
+                        checked = settings.autoHideToolbar,
+                        accent = profileGradient.accent,
+                        tag = "setting_auto_hide",
+                        onCheckedChange = onSetAutoHideToolbar,
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Gesture,
+                        label = stringResource(R.string.label_gestures),
+                        checked = settings.toolbarGesturesEnabled,
+                        accent = profileGradient.accent,
+                        tag = "setting_gestures",
+                        onCheckedChange = onSetToolbarGesturesEnabled,
+                    )
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Public,
+                        label = "Compact Bar",
+                        checked = settings.compactOmnibox,
+                        accent = profileGradient.accent,
+                        tag = "setting_compact_bar",
+                        onCheckedChange = onSetCompactOmnibox,
                     )
                 }
             }
@@ -275,7 +428,6 @@ fun ToolsAndSettingsSheet(
                             onCheckedChange = { v -> onUpdateActiveProfile { it.copy(cookiesEnabled = v) } },
                         )
 
-                        // Zoom slider
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +470,6 @@ fun ToolsAndSettingsSheet(
                     }
                 }
 
-                // Clear Data row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -358,10 +509,9 @@ fun ToolsAndSettingsSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SearchEngine.entries.forEach { engine ->
-                    val selected = engine == settings.searchEngine
                     SelectableColorChip(
                         label = engine.label,
-                        selected = selected,
+                        selected = engine == settings.searchEngine,
                         gradient = profileGradient,
                         tag = "engine_chip_${engine.name}",
                         onClick = { onSetSearchEngine(engine) },
@@ -391,7 +541,6 @@ fun ToolsAndSettingsSheet(
                 }
             }
 
-            // Global browser switches
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -403,27 +552,19 @@ fun ToolsAndSettingsSheet(
                 ) {
                     SettingSwitchRow(
                         icon = Icons.Rounded.Palette,
-                        label = "Material You",
+                        label = stringResource(R.string.label_m3_system),
                         checked = settings.dynamicColor,
                         accent = profileGradient.accent,
                         tag = "setting_dynamic_color",
                         onCheckedChange = onSetDynamicColor,
                     )
                     SettingSwitchRow(
-                        icon = Icons.Rounded.Public,
-                        label = "Compact Bar",
-                        checked = settings.compactOmnibox,
+                        icon = Icons.Rounded.GridView,
+                        label = stringResource(R.string.label_quick_dials),
+                        checked = settings.quickDialsEnabled,
                         accent = profileGradient.accent,
-                        tag = "setting_compact_bar",
-                        onCheckedChange = onSetCompactOmnibox,
-                    )
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Refresh,
-                        label = "Pull Refresh",
-                        checked = settings.pullToRefresh,
-                        accent = profileGradient.accent,
-                        tag = "setting_pull_refresh",
-                        onCheckedChange = onSetPullToRefresh,
+                        tag = "setting_quick_dials",
+                        onCheckedChange = onSetQuickDialsEnabled,
                     )
                     SettingSwitchRow(
                         icon = Icons.Rounded.Delete,
@@ -436,6 +577,32 @@ fun ToolsAndSettingsSheet(
                 }
             }
 
+            // Local Backup Export / Import
+            SectionLabel(
+                icon = Icons.Rounded.Shield,
+                label = stringResource(R.string.label_backup),
+                accent = profileGradient.accent,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionPill(
+                    icon = Icons.Rounded.FileUpload,
+                    label = stringResource(R.string.label_export),
+                    modifier = Modifier.weight(1f),
+                    tag = "backup_export_button",
+                    onClick = onExportBackup,
+                )
+                ActionPill(
+                    icon = Icons.Rounded.FileDownload,
+                    label = stringResource(R.string.label_import),
+                    modifier = Modifier.weight(1f),
+                    tag = "backup_import_button",
+                    onClick = onImportBackup,
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
@@ -445,7 +612,7 @@ fun ToolsAndSettingsSheet(
 private fun SectionLabel(
     icon: ImageVector,
     label: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -469,7 +636,7 @@ private fun SectionLabel(
 private fun QuickTile(
     icon: ImageVector,
     label: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     modifier: Modifier = Modifier,
     tag: String,
     onClick: () -> Unit,
@@ -570,7 +737,7 @@ private fun SelectableColorChip(
                 shape = RoundedCornerShape(20.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 14.dp)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
@@ -588,7 +755,7 @@ private fun SettingSwitchRow(
     icon: ImageVector,
     label: String,
     checked: Boolean,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     tag: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -676,7 +843,10 @@ fun BookmarksSheet(
                 ) {
                     items(bookmarks, key = { it.id }) { item ->
                         val profile = profileMap[item.profileId]
-                        val gradient = ProfileGradients.byIndex(profile?.gradientIndex ?: 0)
+                        val gradient = profile?.resolveGradient() ?: ProfileGradients.fromColors(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.tertiary,
+                        )
                         SavedUrlRow(
                             title = item.title,
                             url = item.url,
@@ -746,7 +916,10 @@ fun HistorySheet(
                 ) {
                     items(history, key = { it.id }) { item ->
                         val profile = profileMap[item.profileId]
-                        val gradient = ProfileGradients.byIndex(profile?.gradientIndex ?: 0)
+                        val gradient = profile?.resolveGradient() ?: ProfileGradients.fromColors(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.tertiary,
+                        )
                         SavedUrlRow(
                             title = item.title,
                             url = item.url,

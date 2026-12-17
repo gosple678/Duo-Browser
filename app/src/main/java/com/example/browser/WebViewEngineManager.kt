@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.Message
 import android.view.View
@@ -21,7 +22,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.os.Build
 import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
@@ -29,11 +29,54 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewRenderProcess
 import androidx.webkit.WebViewRenderProcessClient
+import androidx.webkit.WebViewStartUpConfig
 import com.example.data.ProfileEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.util.concurrent.Executors
+
+data class ReaderArticle(
+    val title: String,
+    val byline: String,
+    val url: String,
+    val paragraphs: List<String>,
+)
+
+object ReaderParser {
+    fun parse(rawEvalResult: String?, pageUrl: String): ReaderArticle? {
+        if (rawEvalResult.isNullOrBlank() || rawEvalResult == "null") return null
+        return runCatching {
+            val token = JSONTokener(rawEvalResult).nextValue()
+            val obj = when (token) {
+                is JSONObject -> token
+                is String -> JSONObject(token)
+                else -> return null
+            }
+            val title = obj.optString("title", "").trim()
+            val byline = obj.optString("byline", "").trim()
+            val arr = obj.optJSONArray("paragraphs")
+            val paragraphs = buildList {
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val text = arr.optString(i, "").trim()
+                        if (text.isNotEmpty()) add(text)
+                    }
+                }
+            }
+            if (title.isBlank() && paragraphs.isEmpty()) return null
+            ReaderArticle(
+                title = title.ifBlank { UrlUtils.extractHost(pageUrl) },
+                byline = byline.ifBlank { UrlUtils.extractHost(pageUrl) },
+                url = pageUrl,
+                paragraphs = paragraphs,
+            )
+        }.getOrNull()
+    }
+}
 
 data class TabRuntimeState(
     val tabId: Long,
@@ -52,6 +95,28 @@ data class TabRuntimeState(
 
 private data class PoolKey(val tabId: Long, val profileId: Long)
 
+private data class ProfileSettingsSnapshot(
+    val javaScriptEnabled: Boolean,
+    val cookiesEnabled: Boolean,
+    val thirdPartyCookiesEnabled: Boolean,
+    val blockPopups: Boolean,
+    val desktopMode: Boolean,
+    val forceDarkWeb: Boolean,
+    val textZoom: Int,
+) {
+    companion object {
+        fun from(profile: ProfileEntity) = ProfileSettingsSnapshot(
+            javaScriptEnabled = profile.javaScriptEnabled,
+            cookiesEnabled = profile.cookiesEnabled,
+            thirdPartyCookiesEnabled = profile.thirdPartyCookiesEnabled,
+            blockPopups = profile.blockPopups,
+            desktopMode = profile.desktopMode,
+            forceDarkWeb = profile.forceDarkWeb,
+            textZoom = profile.textZoom,
+        )
+    }
+}
+
 class WebViewEngineManager(
     private val appContext: Context,
 ) {
@@ -63,9 +128,8 @@ class WebViewEngineManager(
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         }.getOrDefault(false).also { cachedMultiProfile = it }
 
-    fun checkMultiProfileSupport(): Boolean = supportsMultiProfile
-
     private val pool = LinkedHashMap<PoolKey, WebView>()
+    private val appliedSnapshots = mutableMapOf<PoolKey, ProfileSettingsSnapshot>()
     private val profileByTab = mutableMapOf<Long, ProfileEntity>()
     private val defaultUserAgent: String by lazy {
         runCatching { WebSettings.getDefaultUserAgent(appContext) }.getOrDefault("")
@@ -77,10 +141,40 @@ class WebViewEngineManager(
     private val _fullscreenView = MutableStateFlow<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
     val fullscreenView: StateFlow<Pair<View, WebChromeClient.CustomViewCallback>?> = _fullscreenView.asStateFlow()
 
+    private val _isScrollHidden = MutableStateFlow(false)
+    val isScrollHidden: StateFlow<Boolean> = _isScrollHidden.asStateFlow()
+
+    private val _isActiveAtTop = MutableStateFlow(true)
+    val isActiveAtTop: StateFlow<Boolean> = _isActiveAtTop.asStateFlow()
+
     var onTabPageUpdate: ((tabId: Long, url: String, title: String, recordHistory: Boolean) -> Unit)? = null
     var onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)? = null
     var onPopupBlocked: ((String) -> Unit)? = null
     var onDownloadStarted: ((String) -> Unit)? = null
+    var onDownloadRecorded: ((profileId: Long, fileName: String, url: String, mimeType: String, downloadManagerId: Long) -> Unit)? = null
+
+    fun warmUpAsync(onComplete: (Boolean) -> Unit) {
+        runCatching {
+            val config = WebViewStartUpConfig.Builder(Executors.newSingleThreadExecutor()).build()
+            WebViewCompat.startUpWebView(
+                appContext,
+                config,
+                WebViewCompat.WebViewStartUpCallback {
+                    onComplete(supportsMultiProfile)
+                },
+            )
+        }.onFailure {
+            onComplete(supportsMultiProfile)
+        }
+    }
+
+    fun resetScrollChrome() {
+        _isScrollHidden.value = false
+    }
+
+    fun setScrollChromeHidden(hidden: Boolean) {
+        _isScrollHidden.value = hidden
+    }
 
     fun getOrCreateWebView(
         context: Context,
@@ -94,6 +188,7 @@ class WebViewEngineManager(
         // Clean up any stale WebView if tab was reassigned to another profile
         val staleKeys = pool.keys.filter { it.tabId == tabId && it.profileId != profile.id }
         staleKeys.forEach { staleKey ->
+            appliedSnapshots.remove(staleKey)
             pool.remove(staleKey)?.let { staleWebView ->
                 (staleWebView.parent as? ViewGroup)?.removeView(staleWebView)
                 staleWebView.stopLoading()
@@ -103,15 +198,17 @@ class WebViewEngineManager(
 
         val existing = pool[key]
         if (existing != null) {
-            applyProfileSettings(existing, profile)
+            applyProfileSettingsIfChanged(key, existing, profile)
+            _isActiveAtTop.value = existing.scrollY <= 0
             if (initialUrl.isNotBlank() && existing.url.isNullOrBlank()) {
                 existing.loadUrl(initialUrl)
             }
             return existing
         }
 
-        val webView = createConfiguredWebView(context, tabId, profile)
+        val webView = createConfiguredWebView(context, tabId, profile, key)
         pool[key] = webView
+        _isActiveAtTop.value = true
         if (initialUrl.isNotBlank()) {
             webView.loadUrl(initialUrl)
         }
@@ -123,8 +220,9 @@ class WebViewEngineManager(
             .filter { it.value.id == profile.id }
             .forEach { entry ->
                 profileByTab[entry.key] = profile
-                pool[PoolKey(entry.key, profile.id)]?.let { wv ->
-                    applyProfileSettings(wv, profile)
+                val key = PoolKey(entry.key, profile.id)
+                pool[key]?.let { wv ->
+                    applyProfileSettingsIfChanged(key, wv, profile)
                 }
             }
     }
@@ -132,8 +230,9 @@ class WebViewEngineManager(
     fun loadUrl(tabId: Long, profile: ProfileEntity, url: String) {
         val key = PoolKey(tabId, profile.id)
         val wv = pool[key]
+        _isScrollHidden.value = false
         if (wv != null) {
-            applyProfileSettings(wv, profile)
+            applyProfileSettingsIfChanged(key, wv, profile)
             if (url.isBlank()) {
                 wv.loadUrl("about:blank")
             } else {
@@ -146,18 +245,21 @@ class WebViewEngineManager(
     }
 
     fun goBack(tabId: Long, profileId: Long) {
+        _isScrollHidden.value = false
         pool[PoolKey(tabId, profileId)]?.let { wv ->
             if (wv.canGoBack()) wv.goBack()
         }
     }
 
     fun goForward(tabId: Long, profileId: Long) {
+        _isScrollHidden.value = false
         pool[PoolKey(tabId, profileId)]?.let { wv ->
             if (wv.canGoForward()) wv.goForward()
         }
     }
 
     fun reload(tabId: Long, profileId: Long) {
+        _isScrollHidden.value = false
         pool[PoolKey(tabId, profileId)]?.reload()
     }
 
@@ -184,10 +286,27 @@ class WebViewEngineManager(
         updateRuntime(tabId, profileId) { it.copy(findCurrent = 0, findTotal = 0) }
     }
 
+    fun extractReaderArticle(
+        tabId: Long,
+        profileId: Long,
+        onResult: (ReaderArticle?) -> Unit,
+    ) {
+        val wv = pool[PoolKey(tabId, profileId)]
+        if (wv == null || wv.url.isNullOrBlank() || wv.url == "about:blank") {
+            onResult(null)
+            return
+        }
+        val pageUrl = wv.url.orEmpty()
+        wv.evaluateJavascript(READER_EXTRACTION_JS) { raw ->
+            onResult(ReaderParser.parse(raw, pageUrl))
+        }
+    }
+
     fun destroyTabWebViews(tabId: Long) {
         profileByTab.remove(tabId)
         val keys = pool.keys.filter { it.tabId == tabId }
         keys.forEach { key ->
+            appliedSnapshots.remove(key)
             pool.remove(key)?.let { wv ->
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv.stopLoading()
@@ -257,6 +376,7 @@ class WebViewEngineManager(
             wv.destroy()
         }
         pool.clear()
+        appliedSnapshots.clear()
         profileByTab.clear()
     }
 
@@ -265,12 +385,28 @@ class WebViewEngineManager(
         context: Context,
         tabId: Long,
         profile: ProfileEntity,
+        key: PoolKey,
     ): WebView {
         val webView = WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isHorizontalScrollBarEnabled = false
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            settings.apply {
+                domStorageEnabled = true
+                databaseEnabled = true
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                builtInZoomControls = true
+                displayZoomControls = false
+                setSupportZoom(true)
+                setSupportMultipleWindows(true)
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
         }
 
         if (supportsMultiProfile) {
@@ -280,7 +416,19 @@ class WebViewEngineManager(
             }
         }
 
-        applyProfileSettings(webView, profile)
+        applyProfileSettingsIfChanged(key, webView, profile)
+
+        webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            _isActiveAtTop.value = scrollY <= 0
+            val delta = scrollY - oldScrollY
+            if (scrollY <= 8) {
+                if (_isScrollHidden.value) _isScrollHidden.value = false
+            } else if (delta > 16) {
+                if (!_isScrollHidden.value) _isScrollHidden.value = true
+            } else if (delta < -14) {
+                if (_isScrollHidden.value) _isScrollHidden.value = false
+            }
+        }
 
         webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
             updateRuntime(tabId, profile.id) {
@@ -293,7 +441,8 @@ class WebViewEngineManager(
 
         webView.setDownloadListener(
             DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                handleDownload(url, userAgent, contentDisposition, mimeType)
+                val activeProfile = profileByTab[tabId] ?: profile
+                handleDownload(activeProfile.id, url, userAgent, contentDisposition, mimeType)
             },
         )
 
@@ -336,7 +485,6 @@ class WebViewEngineManager(
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") {
                     return false
                 }
-                // External app scheme (mailto:, tel:, intent:, etc.)
                 runCatching {
                     val intent = if (scheme == "intent") {
                         Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
@@ -352,12 +500,13 @@ class WebViewEngineManager(
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val resolvedUrl = url.orEmpty()
                 if (resolvedUrl == "about:blank") return
+                _isScrollHidden.value = false
                 val activeProfile = profileByTab[tabId] ?: profile
                 updateRuntime(tabId, activeProfile.id) {
                     it.copy(
                         url = resolvedUrl,
                         isLoading = true,
-                        progress = 10,
+                        progress = 12,
                         canGoBack = view?.canGoBack() ?: false,
                         canGoForward = view?.canGoForward() ?: false,
                     )
@@ -390,6 +539,7 @@ class WebViewEngineManager(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val activeProfile = profileByTab[tabId] ?: profile
                     val deadKey = PoolKey(tabId, activeProfile.id)
+                    appliedSnapshots.remove(deadKey)
                     pool.remove(deadKey)
                     (view?.parent as? ViewGroup)?.removeView(view)
                     runCatching { view?.destroy() }
@@ -405,6 +555,10 @@ class WebViewEngineManager(
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 val activeProfile = profileByTab[tabId] ?: profile
+                val prev = _runtimeStates.value[tabId]
+                if (prev != null && prev.progress == newProgress && prev.isLoading == (newProgress < 100)) {
+                    return
+                }
                 updateRuntime(tabId, activeProfile.id) {
                     it.copy(
                         progress = newProgress,
@@ -473,22 +627,20 @@ class WebViewEngineManager(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun applyProfileSettings(webView: WebView, profile: ProfileEntity) {
+    private fun applyProfileSettingsIfChanged(
+        key: PoolKey,
+        webView: WebView,
+        profile: ProfileEntity,
+    ) {
+        val snapshot = ProfileSettingsSnapshot.from(profile)
+        if (appliedSnapshots[key] == snapshot) return
+        appliedSnapshots[key] = snapshot
+
         webView.settings.apply {
-            javaScriptEnabled = profile.javaScriptEnabled
-            domStorageEnabled = true
-            databaseEnabled = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            setSupportZoom(true)
-            textZoom = profile.textZoom.coerceIn(50, 200)
-            javaScriptCanOpenWindowsAutomatically = !profile.blockPopups
-            setSupportMultipleWindows(true)
-            mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = if (profile.desktopMode) {
+            javaScriptEnabled = snapshot.javaScriptEnabled
+            textZoom = snapshot.textZoom.coerceIn(50, 200)
+            javaScriptCanOpenWindowsAutomatically = !snapshot.blockPopups
+            userAgentString = if (snapshot.desktopMode) {
                 DESKTOP_USER_AGENT
             } else {
                 defaultUserAgent.ifBlank { null }
@@ -501,18 +653,18 @@ class WebViewEngineManager(
             } else {
                 CookieManager.getInstance()
             }
-            cookieManager.setAcceptCookie(profile.cookiesEnabled)
+            cookieManager.setAcceptCookie(snapshot.cookiesEnabled)
             cookieManager.setAcceptThirdPartyCookies(
                 webView,
-                profile.cookiesEnabled && profile.thirdPartyCookiesEnabled,
+                snapshot.cookiesEnabled && snapshot.thirdPartyCookiesEnabled,
             )
         }
 
         runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, profile.forceDarkWeb)
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, snapshot.forceDarkWeb)
             } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                val mode = if (profile.forceDarkWeb) {
+                val mode = if (snapshot.forceDarkWeb) {
                     WebSettingsCompat.FORCE_DARK_ON
                 } else {
                     WebSettingsCompat.FORCE_DARK_OFF
@@ -523,6 +675,7 @@ class WebViewEngineManager(
     }
 
     private fun handleDownload(
+        profileId: Long,
         url: String?,
         userAgent: String?,
         contentDisposition: String?,
@@ -539,7 +692,8 @@ class WebViewEngineManager(
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
+            val dmId = dm.enqueue(request)
+            onDownloadRecorded?.invoke(profileId, fileName, url, mimeType.orEmpty(), dmId)
             onDownloadStarted?.invoke(fileName)
         }.onFailure {
             runCatching {
@@ -565,5 +719,34 @@ class WebViewEngineManager(
     companion object {
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        private const val READER_EXTRACTION_JS = """
+            (function() {
+              try {
+                var root = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
+                var titleEl = document.querySelector('h1');
+                var title = (titleEl && titleEl.innerText) ? titleEl.innerText.trim() : document.title;
+                var metaAuthor = document.querySelector('meta[name="author"]');
+                var byline = (metaAuthor && metaAuthor.content) ? metaAuthor.content.trim() : location.hostname;
+                var nodes = root ? root.querySelectorAll('h2, h3, p, blockquote, li') : [];
+                var paragraphs = [];
+                for (var i = 0; i < nodes.length; i++) {
+                  var n = nodes[i];
+                  if (n.closest && n.closest('nav, footer, header, aside')) continue;
+                  var t = (n.innerText || '').replace(/\s+/g, ' ').trim();
+                  var isHeading = (n.tagName === 'H2' || n.tagName === 'H3');
+                  if ((isHeading && t.length >= 4) || t.length >= 28) {
+                    if (paragraphs.indexOf(t) === -1) {
+                      paragraphs.push(t);
+                    }
+                  }
+                  if (paragraphs.length >= 160) break;
+                }
+                return JSON.stringify({ title: title || '', byline: byline || '', paragraphs: paragraphs });
+              } catch (e) {
+                return null;
+              }
+            })();
+        """
     }
 }

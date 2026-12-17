@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -40,8 +39,13 @@ import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -73,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ProfileEntity
 import com.example.data.TabEntity
+import com.example.ui.theme.M3ColorEngine
+import com.example.ui.theme.ProfileGradient
 import com.example.ui.theme.ProfileGradients
 import kotlin.math.roundToInt
 
@@ -84,10 +94,13 @@ fun ProfilePickerSheet(
     activeProfileId: Long?,
     assigningTabId: Long?,
     supportsMultiProfile: Boolean,
+    unlockedProfileIds: Set<Long>,
     onSelectProfileForTab: (Long) -> Unit,
     onCreateProfile: () -> Unit,
     onEditProfile: (ProfileEntity) -> Unit,
     onClearProfileData: (ProfileEntity) -> Unit,
+    onLockAllProfiles: () -> Unit,
+    onSetPin: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -134,7 +147,7 @@ fun ProfilePickerSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = null,
-                                tint = ProfileGradients.byIndex(0).accent,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
@@ -148,30 +161,60 @@ fun ProfilePickerSheet(
                     }
                 }
 
-                val quad = ProfileGradients.byIndex(19)
+                val addGradient = ProfileGradients.fromColors(
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.tertiary,
+                )
                 Row(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(quad.linearBrush())
-                        .clickable(onClick = onCreateProfile)
-                        .padding(horizontal = 14.dp)
-                        .testTag("profiles_add_button"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.label_new_profile),
-                        tint = quad.onGradient,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.label_add),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = quad.onGradient,
-                    )
+                    if (profiles.any { it.isLocked }) {
+                        IconButton(
+                            onClick = onLockAllProfiles,
+                            modifier = Modifier.testTag("profiles_lock_all_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = stringResource(R.string.label_lock_all),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSetPin,
+                        modifier = Modifier.testTag("profiles_set_pin_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Pin,
+                            contentDescription = stringResource(R.string.label_set_pin),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(addGradient.linearBrush())
+                            .clickable(onClick = onCreateProfile)
+                            .padding(horizontal = 14.dp)
+                            .testTag("profiles_add_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.label_new_profile),
+                            tint = addGradient.onGradient,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.label_add),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = addGradient.onGradient,
+                        )
+                    }
                 }
             }
 
@@ -182,7 +225,9 @@ fun ProfilePickerSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(profiles, key = { it.id }) { profile ->
-                    val gradient = ProfileGradients.byIndex(profile.gradientIndex)
+                    val gradient = remember(profile.startColorArgb, profile.endColorArgb, profile.gradientIndex) {
+                        profile.resolveGradient()
+                    }
                     val tabCount = tabs.count { it.profileId == profile.id }
                     val isCurrent = profile.id == activeProfileId
 
@@ -258,7 +303,15 @@ fun ProfilePickerSheet(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     StatusTag(gradient.label)
-                                    if (profile.trackerBlockEnabled) StatusTag(stringResource(R.string.label_isolated))
+                                    if (profile.isLocked) {
+                                        val isUnlocked = unlockedProfileIds.contains(profile.id)
+                                        StatusTag(
+                                            stringResource(
+                                                if (isUnlocked) R.string.label_unlock else R.string.label_locked,
+                                            ),
+                                        )
+                                    }
+                                    if (profile.isEphemeral) StatusTag(stringResource(R.string.label_ephemeral))
                                     if (profile.desktopMode) StatusTag(stringResource(R.string.label_desktop))
                                     if (profile.forceDarkWeb) StatusTag(stringResource(R.string.label_dark_web))
                                 }
@@ -319,7 +372,8 @@ fun ProfileEditorSheet(
     onBack: () -> Unit,
     onSave: (
         name: String,
-        gradientIndex: Int,
+        startColorArgb: Int,
+        endColorArgb: Int,
         javaScriptEnabled: Boolean,
         cookiesEnabled: Boolean,
         thirdPartyCookiesEnabled: Boolean,
@@ -328,6 +382,8 @@ fun ProfileEditorSheet(
         desktopMode: Boolean,
         forceDarkWeb: Boolean,
         textZoom: Int,
+        isLocked: Boolean,
+        isEphemeral: Boolean,
     ) -> Unit,
     onClearCookies: (ProfileEntity) -> Unit,
     onClearCache: (ProfileEntity) -> Unit,
@@ -337,8 +393,16 @@ fun ProfileEditorSheet(
     BackHandler(onBack = onBack)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val defaultStart = MaterialTheme.colorScheme.primary.toArgb()
+    val defaultEnd = MaterialTheme.colorScheme.tertiary.toArgb()
+
     var name by remember(editingProfile) { mutableStateOf(editingProfile?.name ?: "") }
-    var gradientIndex by remember(editingProfile) { mutableIntStateOf(editingProfile?.gradientIndex ?: 0) }
+    var startArgb by remember(editingProfile) {
+        mutableIntStateOf(editingProfile?.startColorArgb ?: defaultStart)
+    }
+    var endArgb by remember(editingProfile) {
+        mutableIntStateOf(editingProfile?.endColorArgb ?: defaultEnd)
+    }
     var jsEnabled by remember(editingProfile) { mutableStateOf(editingProfile?.javaScriptEnabled ?: true) }
     var cookiesEnabled by remember(editingProfile) { mutableStateOf(editingProfile?.cookiesEnabled ?: true) }
     var thirdPartyCookies by remember(editingProfile) { mutableStateOf(editingProfile?.thirdPartyCookiesEnabled ?: false) }
@@ -347,8 +411,12 @@ fun ProfileEditorSheet(
     var desktopMode by remember(editingProfile) { mutableStateOf(editingProfile?.desktopMode ?: false) }
     var forceDarkWeb by remember(editingProfile) { mutableStateOf(editingProfile?.forceDarkWeb ?: false) }
     var textZoom by remember(editingProfile) { mutableIntStateOf(editingProfile?.textZoom ?: 100) }
+    var isLocked by remember(editingProfile) { mutableStateOf(editingProfile?.isLocked ?: false) }
+    var isEphemeral by remember(editingProfile) { mutableStateOf(editingProfile?.isEphemeral ?: false) }
 
-    val selectedGradient = ProfileGradients.byIndex(gradientIndex)
+    val selectedGradient = remember(startArgb, endArgb) {
+        ProfileGradients.fromArgb(startArgb, endArgb)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onBack,
@@ -413,8 +481,9 @@ fun ProfileEditorSheet(
                             .background(selectedGradient.linearBrush())
                             .clickable {
                                 onSave(
-                                    name.ifBlank { selectedGradient.label.split(" ").first() },
-                                    gradientIndex,
+                                    name.ifBlank { "Profile" },
+                                    startArgb,
+                                    endArgb,
                                     jsEnabled,
                                     cookiesEnabled,
                                     thirdPartyCookies,
@@ -423,6 +492,8 @@ fun ProfileEditorSheet(
                                     desktopMode,
                                     forceDarkWeb,
                                     textZoom,
+                                    isLocked,
+                                    isEphemeral,
                                 )
                             }
                             .padding(horizontal = 18.dp)
@@ -456,69 +527,17 @@ fun ProfileEditorSheet(
                         .testTag("profile_name_input"),
                 )
 
-                // 20 Gradient Colors Grid
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.label_colors),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Text(
-                                text = selectedGradient.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = selectedGradient.accent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-
-                    // 20 swatches in 5 columns x 4 rows
-                    val rows = ProfileGradients.all.chunked(5)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                rowItems.forEach { item ->
-                                    val selected = item.index == gradientIndex
-                                    Box(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .size(52.dp)
-                                            .clip(CircleShape)
-                                            .background(item.linearBrush())
-                                            .border(
-                                                width = if (selected) 3.dp else 0.dp,
-                                                color = if (selected) MaterialTheme.colorScheme.onSurface else item.accent,
-                                                shape = CircleShape,
-                                            )
-                                            .clickable { gradientIndex = item.index }
-                                            .testTag("gradient_swatch_${item.index}"),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = item.label,
-                                                tint = item.onGradient,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                // Full Custom Material 3 Hue & Tone Gradient Picker
+                M3CustomGradientPicker(
+                    previewName = name.ifBlank { stringResource(R.string.label_profile) },
+                    startArgb = startArgb,
+                    endArgb = endArgb,
+                    gradient = selectedGradient,
+                    onUpdateColors = { newStart, newEnd ->
+                        startArgb = newStart
+                        endArgb = newEnd
+                    },
+                )
 
                 // Per-profile privacy & rendering toggles (labels + icons only)
                 Surface(
@@ -586,8 +605,23 @@ fun ProfileEditorSheet(
                             tag = "toggle_profile_dark_web",
                             onCheckedChange = { forceDarkWeb = it },
                         )
+                        ProfileToggleRow(
+                            icon = Icons.Rounded.Lock,
+                            label = stringResource(R.string.label_lock),
+                            checked = isLocked,
+                            accent = selectedGradient.accent,
+                            tag = "toggle_profile_lock",
+                            onCheckedChange = { isLocked = it },
+                        )
+                        ProfileToggleRow(
+                            icon = Icons.Rounded.VisibilityOff,
+                            label = stringResource(R.string.label_ephemeral),
+                            checked = isEphemeral,
+                            accent = selectedGradient.accent,
+                            tag = "toggle_profile_ephemeral",
+                            onCheckedChange = { isEphemeral = it },
+                        )
 
-                        // Text zoom slider
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -632,7 +666,6 @@ fun ProfileEditorSheet(
                     }
                 }
 
-                // Clear Data Triggers for existing profile
                 if (editingProfile != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -666,11 +699,337 @@ fun ProfileEditorSheet(
 }
 
 @Composable
+private fun M3CustomGradientPicker(
+    previewName: String,
+    startArgb: Int,
+    endArgb: Int,
+    gradient: ProfileGradient,
+    onUpdateColors: (Int, Int) -> Unit,
+) {
+    var editingStart by remember { mutableStateOf(true) }
+    val activeArgb = if (editingStart) startArgb else endArgb
+    val activeHct = remember(activeArgb) { M3ColorEngine.fromArgb(activeArgb) }
+
+    val scheme = MaterialTheme.colorScheme
+    val systemTokens = remember(scheme) {
+        listOf(
+            scheme.primary,
+            scheme.secondary,
+            scheme.tertiary,
+            scheme.primaryContainer,
+            scheme.secondaryContainer,
+            scheme.tertiaryContainer,
+            scheme.inversePrimary,
+            scheme.error,
+        )
+    }
+
+    val hueSpectrumBrush = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFFFF0000),
+                Color(0xFFFFFF00),
+                Color(0xFF00FF00),
+                Color(0xFF00FFFF),
+                Color(0xFF0000FF),
+                Color(0xFFFF00FF),
+                Color(0xFFFF0000),
+            ),
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Live Gradient Preview Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(gradient.linearBrush())
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = previewName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = gradient.onGradient,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${M3ColorEngine.formatToneLabel(startArgb)} → ${M3ColorEngine.formatToneLabel(endArgb)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = gradient.onGradient.copy(alpha = 0.9f),
+                    )
+                }
+            }
+
+            // Start / End Stop Selector + Swap + Harmony
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StopTabChip(
+                    label = stringResource(R.string.label_start_color),
+                    color = Color(startArgb),
+                    selected = editingStart,
+                    modifier = Modifier.weight(1f),
+                    tag = "m3_stop_start",
+                    onClick = { editingStart = true },
+                )
+                StopTabChip(
+                    label = stringResource(R.string.label_end_color),
+                    color = Color(endArgb),
+                    selected = !editingStart,
+                    modifier = Modifier.weight(1f),
+                    tag = "m3_stop_end",
+                    onClick = { editingStart = false },
+                )
+                IconButton(
+                    onClick = { onUpdateColors(endArgb, startArgb) },
+                    modifier = Modifier.testTag("m3_swap_colors"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = stringResource(R.string.label_swap),
+                        tint = gradient.accent,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val partner = M3ColorEngine.harmoniousPartnerArgb(startArgb)
+                        onUpdateColors(startArgb, partner)
+                    },
+                    modifier = Modifier.testTag("m3_harmony_colors"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = stringResource(R.string.label_harmony),
+                        tint = gradient.accent,
+                    )
+                }
+            }
+
+            // Dynamic Material You System Swatches
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.label_m3_system),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.label_colors),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = gradient.accent,
+                )
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(systemTokens) { tokenColor ->
+                    val tokenArgb = tokenColor.toArgb()
+                    val selected = tokenArgb == activeArgb
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(tokenColor)
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            )
+                            .clickable {
+                                if (editingStart) onUpdateColors(tokenArgb, endArgb)
+                                else onUpdateColors(startArgb, tokenArgb)
+                            },
+                    )
+                }
+            }
+
+            // Hue Slider with full rainbow spectrum track
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_hue),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${activeHct.hue.roundToInt()}°",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = gradient.accent,
+                    )
+                }
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(hueSpectrumBrush),
+                    )
+                    Slider(
+                        value = activeHct.hue,
+                        onValueChange = { newHue ->
+                            val updated = M3ColorEngine.toArgb(newHue, activeHct.chroma.coerceAtLeast(0.45f), activeHct.tone)
+                            if (editingStart) onUpdateColors(updated, endArgb)
+                            else onUpdateColors(startArgb, updated)
+                        },
+                        valueRange = 0f..360f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(activeArgb),
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent,
+                        ),
+                        modifier = Modifier.testTag("m3_hue_slider"),
+                    )
+                }
+            }
+
+            // Chroma Slider
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_chroma),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${(activeHct.chroma * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = gradient.accent,
+                    )
+                }
+                Slider(
+                    value = activeHct.chroma,
+                    onValueChange = { newChroma ->
+                        val updated = M3ColorEngine.toArgb(activeHct.hue, newChroma, activeHct.tone)
+                        if (editingStart) onUpdateColors(updated, endArgb)
+                        else onUpdateColors(startArgb, updated)
+                    },
+                    valueRange = 0.05f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(activeArgb),
+                        activeTrackColor = Color(activeArgb),
+                    ),
+                    modifier = Modifier.testTag("m3_chroma_slider"),
+                )
+            }
+
+            // Material 3 Tone Slider (T10 - T95)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_tone),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "T${activeHct.tone.roundToInt()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = gradient.accent,
+                    )
+                }
+                Slider(
+                    value = activeHct.tone,
+                    onValueChange = { newTone ->
+                        val updated = M3ColorEngine.toArgb(activeHct.hue, activeHct.chroma, newTone)
+                        if (editingStart) onUpdateColors(updated, endArgb)
+                        else onUpdateColors(startArgb, updated)
+                    },
+                    valueRange = 12f..92f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(activeArgb),
+                        activeTrackColor = Color(activeArgb),
+                    ),
+                    modifier = Modifier.testTag("m3_tone_slider"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopTabChip(
+    label: String,
+    color: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(40.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.surfaceContainer,
+            )
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) color else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun ProfileToggleRow(
     icon: ImageVector,
     label: String,
     checked: Boolean,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     tag: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {

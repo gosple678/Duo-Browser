@@ -30,10 +30,10 @@ interface ProfileDao {
 
 @Dao
 interface TabDao {
-    @Query("SELECT * FROM tabs ORDER BY position ASC, id ASC")
+    @Query("SELECT * FROM tabs ORDER BY isPinned DESC, position ASC, id ASC")
     fun observeAll(): Flow<List<TabEntity>>
 
-    @Query("SELECT * FROM tabs ORDER BY position ASC, id ASC")
+    @Query("SELECT * FROM tabs ORDER BY isPinned DESC, position ASC, id ASC")
     suspend fun getAllOnce(): List<TabEntity>
 
     @Query("SELECT * FROM tabs WHERE id = :id LIMIT 1")
@@ -48,17 +48,20 @@ interface TabDao {
     @Query("UPDATE tabs SET profileId = :newProfileId WHERE id = :tabId")
     suspend fun assignProfile(tabId: Long, newProfileId: Long)
 
+    @Query("UPDATE tabs SET isPinned = :pinned WHERE id = :tabId")
+    suspend fun setPinned(tabId: Long, pinned: Boolean)
+
     @Query("UPDATE tabs SET profileId = :fallbackProfileId WHERE profileId = :deletedProfileId")
     suspend fun reassignAllFromProfile(deletedProfileId: Long, fallbackProfileId: Long)
 
     @Query("UPDATE tabs SET url = :url, title = :title, lastAccessedAt = :timestamp WHERE id = :tabId")
     suspend fun updateNavigation(tabId: Long, url: String, title: String, timestamp: Long = System.currentTimeMillis())
 
-    @Query("UPDATE tabs SET title = :title WHERE id = :tabId")
-    suspend fun updateTitle(tabId: Long, title: String)
-
     @Query("DELETE FROM tabs WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM tabs WHERE isPinned = 0")
+    suspend fun deleteUnpinned()
 
     @Query("DELETE FROM tabs")
     suspend fun deleteAll()
@@ -69,6 +72,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<BookmarkEntity>
+
     @Query("SELECT * FROM bookmarks WHERE url = :url AND profileId = :profileId LIMIT 1")
     suspend fun findByUrlAndProfile(url: String, profileId: Long): BookmarkEntity?
 
@@ -77,14 +83,11 @@ interface BookmarkDao {
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM bookmarks WHERE url = :url AND profileId = :profileId")
-    suspend fun deleteByUrlAndProfile(url: String, profileId: Long)
 }
 
 @Dao
 interface HistoryDao {
-    @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT 200")
+    @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT 250")
     fun observeRecent(): Flow<List<HistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -98,4 +101,34 @@ interface HistoryDao {
 
     @Query("DELETE FROM history")
     suspend fun deleteAll()
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC LIMIT 150")
+    fun observeAll(): Flow<List<DownloadEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(download: DownloadEntity): Long
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM downloads")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface QuickDialDao {
+    @Query("SELECT * FROM quick_dials ORDER BY createdAt ASC, id ASC")
+    fun observeAll(): Flow<List<QuickDialEntity>>
+
+    @Query("SELECT * FROM quick_dials WHERE profileId = :profileId ORDER BY createdAt ASC, id ASC")
+    suspend fun getByProfileOnce(profileId: Long): List<QuickDialEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(dial: QuickDialEntity): Long
+
+    @Query("DELETE FROM quick_dials WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

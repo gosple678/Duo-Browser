@@ -25,11 +25,16 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +73,7 @@ fun UnifiedTabsSheet(
     tabs: List<TabEntity>,
     profiles: List<ProfileEntity>,
     activeTabId: Long,
+    secondarySplitTabId: Long?,
     selectedFilterProfileId: Long?,
     runtimeStates: Map<Long, TabRuntimeState>,
     onSelectFilter: (Long?) -> Unit,
@@ -72,15 +82,33 @@ fun UnifiedTabsSheet(
     onCloseTab: (Long) -> Unit,
     onCloseAllTabs: () -> Unit,
     onAssignProfileToTab: (Long) -> Unit,
+    onTogglePin: (Long) -> Unit,
+    onSplitWithTab: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val profileMap = profiles.associateBy { it.id }
-    val visibleTabs = if (selectedFilterProfileId == null) {
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredByProfile = if (selectedFilterProfileId == null) {
         tabs
     } else {
         tabs.filter { it.profileId == selectedFilterProfileId }
+    }
+    val visibleTabs = remember(filteredByProfile, searchQuery, runtimeStates, profileMap) {
+        val clean = searchQuery.trim().lowercase()
+        if (clean.isEmpty()) {
+            filteredByProfile
+        } else {
+            filteredByProfile.filter { tab ->
+                val runtime = runtimeStates[tab.id]
+                val title = (runtime?.title?.ifBlank { tab.title } ?: tab.title).lowercase()
+                val url = (runtime?.url?.ifBlank { tab.url } ?: tab.url).lowercase()
+                val profName = profileMap[tab.profileId]?.name?.lowercase().orEmpty()
+                title.contains(clean) || url.contains(clean) || profName.contains(clean)
+            }
+        }
     }
 
     ModalBottomSheet(
@@ -95,7 +123,6 @@ fun UnifiedTabsSheet(
                 .fillMaxHeight(0.88f)
                 .padding(top = 14.dp),
         ) {
-            // Header: "Tabs" + count + Close All + "+ New Tab"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -141,9 +168,11 @@ fun UnifiedTabsSheet(
                     }
 
                     val newTabGradient = selectedFilterProfileId
-                        ?.let { profileMap[it]?.gradientIndex }
-                        ?.let { ProfileGradients.byIndex(it) }
-                        ?: ProfileGradients.byIndex(19)
+                        ?.let { profileMap[it]?.resolveGradient() }
+                        ?: ProfileGradients.fromColors(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.tertiary,
+                        )
 
                     Row(
                         modifier = Modifier
@@ -172,9 +201,70 @@ fun UnifiedTabsSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Profile color filter chips (All + each profile)
+            // Compact Search Tabs bar
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(42.dp),
+                shape = RoundedCornerShape(21.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.label_search_tabs),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.label_search_tabs),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tabs_search_input"),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.label_clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Profile color filter chips
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,7 +295,7 @@ fun UnifiedTabsSheet(
                 }
 
                 items(profiles, key = { it.id }) { profile ->
-                    val gradient = ProfileGradients.byIndex(profile.gradientIndex)
+                    val gradient = profile.resolveGradient()
                     val selected = selectedFilterProfileId == profile.id
                     Row(
                         modifier = Modifier
@@ -245,7 +335,6 @@ fun UnifiedTabsSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Unified Tab Grid (all profiles together, colored by assigned profile!)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 156.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
@@ -255,11 +344,14 @@ fun UnifiedTabsSheet(
             ) {
                 items(visibleTabs, key = { it.id }) { tab ->
                     val profile = profileMap[tab.profileId] ?: profiles.firstOrNull()
-                    val gradient = ProfileGradients.byIndex(profile?.gradientIndex ?: 0)
+                    val gradient = profile?.resolveGradient() ?: ProfileGradients.fromColors(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary,
+                    )
                     val runtime = runtimeStates[tab.id]
                     val currentUrl = runtime?.url?.ifBlank { tab.url } ?: tab.url
                     val currentTitle = runtime?.title?.ifBlank { tab.title } ?: tab.title
-                    val isActive = tab.id == activeTabId
+                    val isActive = tab.id == activeTabId || tab.id == secondarySplitTabId
 
                     UnifiedTabCard(
                         tab = tab,
@@ -272,6 +364,8 @@ fun UnifiedTabsSheet(
                         onClick = { onSelectTab(tab.id) },
                         onClose = { onCloseTab(tab.id) },
                         onAssignProfile = { onAssignProfileToTab(tab.id) },
+                        onTogglePin = { onTogglePin(tab.id) },
+                        onSplit = { onSplitWithTab(tab.id) },
                     )
                 }
             }
@@ -291,11 +385,13 @@ private fun UnifiedTabCard(
     onClick: () -> Unit,
     onClose: () -> Unit,
     onAssignProfile: () -> Unit,
+    onTogglePin: () -> Unit,
+    onSplit: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(152.dp)
+            .height(160.dp)
             .clip(RoundedCornerShape(20.dp))
             .border(
                 width = if (isActive) 2.5.dp else 1.2.dp,
@@ -309,7 +405,7 @@ private fun UnifiedTabCard(
         tonalElevation = if (isActive) 4.dp else 1.dp,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Gradient Header colored by assigned profile
+            // Top Gradient Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -357,12 +453,12 @@ private fun UnifiedTabCard(
                 }
             }
 
-            // Middle host / status
+            // Middle host
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -374,26 +470,27 @@ private fun UnifiedTabCard(
                 )
             }
 
-            // Bottom 1-tap Profile Assign Chip
+            // Bottom action strip: 1-tap Profile Assign + Pin + Split
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                    .padding(start = 8.dp, end = 2.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .minimumInteractiveComponentSize()
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
                         .background(MaterialTheme.colorScheme.surface)
                         .border(1.dp, gradient.horizontalBrush(), RoundedCornerShape(15.dp))
                         .clickable(onClick = onAssignProfile)
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 8.dp)
                         .testTag("tab_assign_profile_${tab.id}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -412,8 +509,33 @@ private fun UnifiedTabCard(
                         imageVector = Icons.Rounded.SwapHoriz,
                         contentDescription = stringResource(R.string.label_assign_profile),
                         tint = gradient.accent,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier.testTag("tab_pin_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = if (tab.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = stringResource(R.string.label_pin),
+                            tint = if (tab.isPinned) gradient.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSplit,
+                        modifier = Modifier.testTag("tab_split_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Splitscreen,
+                            contentDescription = stringResource(R.string.label_split),
+                            tint = gradient.accent,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                 }
             }
         }
