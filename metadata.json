@@ -1,0 +1,6 @@
+{
+  "name": "Duo Browser",
+  "description": "Lightweight Material 3 multi-profile isolated Android WebView browser with 20 gradient profile colors and unified tab switcher.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
